@@ -5,12 +5,30 @@ const expirySelect = $('options-expiry');
 const strikeFilter = $('options-strike');
 const previous = $('options-prev');
 const next = $('options-next');
-const integer = new Intl.NumberFormat('zh-TW');
-let history;
-let loading;
+const integer = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+const strikesFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 3 });
+const sourceUrls = {
+  ToAlpha: 'https://toalpha.tw/market/options',
+  Optionistics: 'https://www.optionistics.com/quotes/stock-option-chains/SPX',
+  SquawkFlow: 'https://squawkflow.com/gex',
+};
+const quotes = {
+  tw: [['結算價', formatPrice], ['未平倉', integer], ['未平倉日變化', integer]],
+  us: [['最後成交價', formatPrice], ['成交量', integer], ['未平倉', integer], ['買價', formatPrice]],
+};
+let market;
+let snapshot;
+let request;
 
-const chainKey = ([expiry, series]) => `${expiry}/${series}`;
-const contractType = series => series.includes('W') ? '週三週選' : series.includes('F') ? '週五週選' : '月選';
+const chainKey = ({ expiry, series }) => `${expiry}/${series}`;
+const pretty = (value, format = integer) => Number.isFinite(value) ? format.format(value) : '—';
+
+function seriesLabel({ expiry, series }) {
+  if (!expiry) return series;
+  if (market === 'us') return `${expiry} · ${series}`;
+  const kind = series.includes('W') ? '週三選' : series.includes('F') ? '週五選' : '月選';
+  return `${expiry} · ${/^\d/.test(series) ? `${kind} ${series}` : series}`;
+}
 
 function header(text, scope, className) {
   const cell = element('th', text, className);
@@ -20,95 +38,133 @@ function header(text, scope, className) {
 
 function buildTable(rows) {
   const table = element('table');
-  const heading = element('caption', '依履約價排列的臺指選擇權日盤行情', 'sr-only');
+  const caption = element('caption', '買權與賣權履約價', 'sr-only');
   const thead = element('thead');
   const groups = element('tr');
   const strike = header('履約價', 'col');
   strike.rowSpan = 2;
   const call = header('買權 Call', 'colgroup', 'call-heading');
   const put = header('賣權 Put', 'colgroup', 'put-heading');
-  call.colSpan = put.colSpan = 4;
+  const fields = [...quotes[market], ...quotes[market]];
+  call.colSpan = put.colSpan = quotes[market].length;
   groups.append(strike, call, put);
-  const fields = element('tr');
-  const labels = ['收盤價', '結算價', '成交量', '未平倉量'];
-  for (const label of [...labels, ...labels]) fields.append(header(label, 'col'));
-  thead.append(groups, fields);
+  const labels = element('tr');
+  for (const [name] of fields) labels.append(header(name, 'col'));
+  thead.append(groups, labels);
   const tbody = element('tbody');
-  for (const [level, ...quotes] of rows) {
+  for (const [level, ...values] of rows) {
     const row = element('tr');
-    row.append(header(integer.format(level), 'row'));
-    quotes.forEach((quote, index) => {
-      const format = index % 4 < 2 ? formatPrice : integer;
-      row.append(element('td', Number.isFinite(quote) ? format.format(quote) : '—'));
-    });
+    row.append(header(strikesFormat.format(level), 'row'));
+    values.forEach((value, index) => row.append(element('td', pretty(value, fields[index][1]))));
     tbody.append(row);
   }
-  table.append(heading, thead, tbody);
+  table.append(caption, thead, tbody);
   return table;
 }
 
-function highestInterest(rows, index) {
-  const maximum = rows.reduce((best, row) => row[index] > (best?.[index] ?? 0) ? row : best, null);
-  return maximum ? `${integer.format(maximum[0])} 點 · ${integer.format(maximum[index])} 口` : '—';
+function fact(label, value, detail) {
+  const node = element('div');
+  node.append(element('span', label), element('strong', value));
+  if (detail) node.append(element('span', detail));
+  return node;
+}
+
+function facts(chain) {
+  const v = chain.levels;
+  if (!v) return [];
+  if (market === 'us') return [
+    fact('SPX 指數參考值', pretty(v.spot, formatPrice)),
+    fact('Gamma 壓力牆', pretty(v.gammaCall, strikesFormat)),
+    fact('Gamma 支撐牆', pretty(v.gammaPut, strikesFormat)),
+    fact('Gamma 翻轉價位', pretty(v.gammaFlip, formatPrice)),
+  ];
+  const bounds = Number.isFinite(v.low) && Number.isFinite(v.high) ? `${pretty(v.low)}～${pretty(v.high)}` : '—';
+  const interest = value => Number.isFinite(value) ? `${pretty(value)} 口` : undefined;
+  const items = [
+    fact('期貨推估價', pretty(v.forward)),
+    fact('隱含區間（約 68%）', bounds),
+    fact('壓力', pretty(v.resistance), interest(v.callWallOi)),
+    fact('支撐', pretty(v.support), interest(v.putWallOi)),
+    fact('最大痛苦點', pretty(v.pain)),
+  ];
+  if (Number.isFinite(v.iv)) items.push(fact('價平隱含波動率', `${(v.iv * 100).toFixed(1)}%`));
+  return items;
 }
 
 function render() {
   const day = daySelect.value;
-  const chains = history.days[day];
-  const [, , rows] = chains.find(chain => chainKey(chain) === expirySelect.value);
-  const value = strikeFilter.value.trim().replace(/,/g, '');
-  const shown = value ? rows.filter(([strike]) => String(strike) === value) : rows;
+  const chain = snapshot.days[day].find(item => chainKey(item) === expirySelect.value);
+  const filter = strikeFilter.value.trim().replace(/,/g, '');
+  const rows = chain.strikes;
+  const shown = rows?.filter(([strike]) => !filter || strike === Number(filter));
+  $('options-strike-field').hidden = !rows;
+  $('options-facts').replaceChildren(...facts(chain));
+  const source = market === 'tw' ? 'ToAlpha' : chain.source;
+  const url = new URL(sourceUrls[source]);
+  if (source === 'ToAlpha' && /^\d/.test(chain.series)) url.searchParams.set('e', chain.series);
+  if (source === 'Optionistics') url.searchParams.set('date', day);
+  const link = element('a', source);
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  const readout = $('options-source');
+  readout.replaceChildren('資料來源 ', link, chain.interestDate ? ` · 未平倉資料日 ${chain.interestDate}` : '');
+  $('options-status').textContent = `${day} · ${daySelect.options.length} 個可查日期` +
+    (rows ? ` · ${shown.length} 個履約價` : '');
   const table = $('options-table');
-  const facts = [
-    ['買權最高未平倉', highestInterest(rows, 4)],
-    ['賣權最高未平倉', highestInterest(rows, 8)],
-  ];
-  $('options-facts').replaceChildren(...facts.map(([label, count]) => {
-    const item = element('div');
-    item.append(element('span', label), element('strong', count));
-    return item;
-  }));
-  $('options-status').textContent = `日盤 · ${shown.length} 個履約價 · ${daySelect.options.length} 個交易日 · 最新資料 ${history.asOf}`;
-  table.replaceChildren(shown.length ? buildTable(shown) : element('p', '此契約沒有符合的履約價。', 'empty'));
+  const empty = rows ? '此契約沒有符合的履約價。'
+    : market === 'tw' ? '這個歷史日期可查 ToAlpha 公布的價位與區間。'
+      : '這個日期提供全契約 Gamma 價位。';
+  table.replaceChildren(shown?.length ? buildTable(shown) : element('p', empty, 'empty'));
 }
 
 function selectDay() {
   const retained = expirySelect.value;
-  const chains = history.days[daySelect.value];
-  expirySelect.replaceChildren(...chains.map(chain => {
-    const [expiry, series] = chain;
-    return new Option(`${expiry} · ${contractType(series)} ${series}`, chainKey(chain));
-  }));
-  if (chains.some(chain => chainKey(chain) === retained)) expirySelect.value = retained;
+  const day = daySelect.value;
+  const chains = snapshot.days[day];
+  expirySelect.replaceChildren(...chains.map(chain => new Option(seriesLabel(chain), chainKey(chain))));
+  const preferred = chains.find(chain => chainKey(chain) === retained) ??
+    (day === snapshot.asOf ? chains.find(chain => chain.series === snapshot.defaultSeries) : null);
+  if (preferred) expirySelect.value = chainKey(preferred);
   previous.disabled = daySelect.selectedIndex === daySelect.options.length - 1;
   next.disabled = daySelect.selectedIndex === 0;
   render();
 }
 
-export async function showOptions() {
-  if (history || loading) return;
-  $('options-status').textContent = '載入臺指選擇權歷史行情…';
-  loading = true;
+export async function showOptions(code) {
+  if (market === code && snapshot) return;
+  market = code;
+  snapshot = undefined;
+  $('options-controls').hidden = true;
+  $('options-status').textContent = '載入大盤選擇權資料…';
+  $('options-source').replaceChildren();
+  $('options-table').replaceChildren();
   try {
-    const response = await fetch('./options.json.gz');
-    if (!response.ok || !response.body) throw new Error('無法讀取資料');
-    const decoded = response.body.pipeThrough(new DecompressionStream('gzip'));
-    const data = await new Response(decoded).json();
+    request ??= fetch('./index-options.json.gz').then(response => {
+      if (!response.ok || !response.body) throw new Error('無法讀取資料');
+      return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
+    }).catch(error => { request = undefined; throw error; });
+    const data = (await request)[code];
+    if (market !== code) return;
     const days = Object.keys(data.days).sort().reverse();
-    if (!days.length) throw new Error('沒有可顯示的交易日');
+    if (!days.length) {
+      $('options-status').textContent = '這個市場目前沒有可查的選擇權資料。';
+      return;
+    }
     daySelect.replaceChildren(...days.map(day => new Option(day)));
-    history = data;
+    expirySelect.replaceChildren();
+    strikeFilter.value = '';
+    snapshot = data;
     selectDay();
     $('options-controls').hidden = false;
   } catch {
-    history = undefined;
-    $('options-status').textContent = '目前無法載入臺指選擇權資料。';
+    if (market !== code) return;
+    snapshot = undefined;
+    $('options-status').textContent = '目前無法載入大盤選擇權資料。';
     const retry = element('button', '重新載入', 'outline');
     retry.type = 'button';
-    retry.addEventListener('click', showOptions, { once: true });
+    retry.addEventListener('click', () => showOptions(code), { once: true });
     $('options-status').append(' ', retry);
-  } finally {
-    loading = false;
   }
 }
 
