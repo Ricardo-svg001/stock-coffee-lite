@@ -3,7 +3,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import getpass
 import gzip
 import json
@@ -16,11 +16,13 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
+from collect_options import collect as collect_options, write_history
 from refresh import MARKETS
 from refresh import benchmark_history
 
 ORIGIN = "https://stock-coffee-rs-lab.seer51000.chatgpt.site"
 ROOT = Path(__file__).resolve().parent
+OPTIONS_FILE = "options.json.gz"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -28,14 +30,14 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def call_site(token, path, payload=None):
+def call_site(token, path, payload=None, *, raw=False):
     headers = {"OAI-Sites-Authorization": "Bearer " + token, "Accept": "application/json",
                "User-Agent": "StockCoffeeDailyRefresh/1.0"}
     if payload is not None:
         headers["Content-Type"] = "application/octet-stream"
     request = Request(ORIGIN + path, data=payload, headers=headers, method="GET" if payload is None else "PUT")
     with build_opener(NoRedirect()).open(request, timeout=90) as response:
-        return json.load(response)
+        return response.read() if raw else json.load(response)
 
 
 def latest_cutoffs(now):
@@ -93,6 +95,9 @@ def pack_snapshot(folder, expected=None):
             raise ValueError(f"Invalid structure report {name}")
         contents[name] = raw
     compressed = {name: gzip.compress(payload, compresslevel=6, mtime=0) for name, payload in contents.items()}
+    options = folder / OPTIONS_FILE
+    if options.exists():
+        compressed[OPTIONS_FILE] = options.read_bytes()
     start = 4
     while True:
         offset = start
@@ -119,8 +124,36 @@ def publish(folder, token, expected=None):
         structure = call_site(token, name)
         if snapshot["asOf"] != dates[code] or len(structure["rows"]) != 300 or structure["asOf"] != dates[code]:
             raise RuntimeError(f"{code}: user-facing data readback failed")
+    options = folder / OPTIONS_FILE
+    if options.exists() and not result.get("unchanged"):
+        if call_site(token, "/" + OPTIONS_FILE, raw=True) != options.read_bytes():
+            raise RuntimeError("TXO history readback failed")
     print(json.dumps({"result": "unchanged" if result.get("unchanged") else "updated",
                       "asOf": dates, "updatedAt": persisted["updatedAt"]}), flush=True)
+
+
+def refresh_options(folder, token, latest_market_day):
+    path = folder / OPTIONS_FILE
+    previous = None
+    try:
+        previous = call_site(token, "/" + OPTIONS_FILE, raw=True)
+        if json.loads(gzip.decompress(previous))["asOf"] >= latest_market_day:
+            path.write_bytes(previous)
+            return
+    except (OSError, EOFError, ValueError, KeyError):
+        previous = None
+    try:
+        history = collect_options(date.fromisoformat(latest_market_day))
+        market = json.loads((folder / "market.json").read_bytes())["markets"]["tw"]
+        sessions = {day for day in market["historyDates"] if day >= history["start"]}
+        missing = sorted(sessions - history["days"].keys())
+        if missing:
+            raise ValueError(f"missing options sessions {', '.join(missing)}")
+        write_history(path, history)
+    except (OSError, ValueError) as error:
+        print(f"TXO history retained after refresh error: {error}", flush=True)
+        if previous:
+            path.write_bytes(previous)
 
 
 def run(token):
@@ -143,6 +176,7 @@ def run(token):
              "--through-us", cutoffs["us"], "--cache", str(cache), "--output", str(output)],
             check=True,
         )
+        refresh_options(output, token, expected["tw"])
         publish(output, token, expected)
 
 
