@@ -70,18 +70,6 @@ export function prophet(prices, { market, lookback, hold, z, reference, latest }
   };
 }
 
-export function dailyRankingLists(market) {
-  const rs = market.rows
-    .filter(row => Number.isFinite(row.rs?.[20]) && Number.isFinite(row.returns?.[20]) && isPrice(row.close))
-    .sort((a, b) => b.rs[20] - a.rs[20] || b.returns[20] - a.returns[20] || a.capRank - b.capRank)
-    .slice(0, 5)
-    .map(row => ({ row, score: row.rs[20], return: row.returns[20] }));
-  const outperform = outperformRows(market, [10], 10)
-    .slice(0, 5)
-    .map(({ row, excess }) => ({ row, excess: excess[10] }));
-  return { rs, outperform };
-}
-
 export function annualForecasts(record, baseYear, close, market) {
   const years = record?.years ?? {};
   const available = Object.keys(years).map(Number).filter(year => year >= baseYear && Number.isFinite(years[year]?.eps));
@@ -97,6 +85,17 @@ export function annualForecasts(record, baseYear, close, market) {
 export function threeYearGrowth(forecasts) {
   if (forecasts.length !== 3 || !forecasts.every(({ eps }) => isPrice(eps))) return null;
   return (Math.sqrt(forecasts[2].eps / forecasts[0].eps) - 1) * 100;
+}
+
+export function rankEps(market, code, forecasts) {
+  const startYear = Number(market.asOf.slice(0, 4));
+  const ranked = market.rows.map(row => {
+    const record = forecasts?.bySymbol?.[row.symbol];
+    const estimates = annualForecasts(record, startYear, row.close, code);
+    return { row, record, estimates, growth: threeYearGrowth(estimates) };
+  });
+  ranked.sort((a, b) => (b.growth ?? -Infinity) - (a.growth ?? -Infinity) || a.row.capRank - b.row.capRank);
+  return ranked.map((item, index) => ({ ...item, rank: Number.isFinite(item.growth) ? index + 1 : null }));
 }
 
 function shiftMonths(day, months) {

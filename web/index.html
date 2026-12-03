@@ -197,23 +197,25 @@
       </details>
     </section>
     <section id="panel-eps" class="research-panel" aria-label="EPS 預估" hidden>
-      <p id="eps-status" class="tool-status" role="status"></p>
-      <div class="eps-groups">
-        <section class="card eps-card" aria-labelledby="eps-rs-title">
-          <h2 id="eps-rs-title">20 日 RS 前五名</h2>
-          <div id="eps-rs" class="table-scroll" tabindex="0" aria-labelledby="eps-rs-title"></div>
-        </section>
-        <section class="card eps-card" aria-labelledby="eps-outperform-title">
-          <h2 id="eps-outperform-title">10 日跑贏大盤前五名</h2>
-          <div id="eps-outperform" class="table-scroll" tabindex="0" aria-labelledby="eps-outperform-title"></div>
-        </section>
-      </div>
+      <section class="card eps-card" aria-labelledby="eps-ranking-title">
+        <div class="eps-toolbar">
+          <div>
+            <h2 id="eps-ranking-title">EPS 成長排行</h2>
+            <p id="eps-status" class="tool-status" role="status"></p>
+          </div>
+          <label class="search"><span class="sr-only">搜尋 EPS 股票</span>
+            <input id="eps-search" type="search" placeholder="搜尋股票代號或名稱">
+          </label>
+        </div>
+        <div id="eps-table" class="table-scroll" tabindex="0" aria-labelledby="eps-ranking-title"></div>
+        <div id="eps-pages" class="pagination research-pages"></div>
+      </section>
       <details class="method">
         <summary>預估資料與計算方式</summary>
         <ul>
           <li>台股按曆年顯示。美股按來源提供的會計年度顯示，財年結束月份依公司而異。</li>
           <li>前瞻本益比＝表內收盤價 ÷ 該年度 EPS 預估。EPS 小於或等於零時，本益比顯示「—」。</li>
-          <li>EPS 年化成長率使用第一年至第三年，跨兩個年度。連續三年都有正 EPS 預估時才顯示。</li>
+          <li>EPS 年化成長率使用第一年至第三年，跨兩個年度。連續三年都有正 EPS 預估時才列名次。其餘股票依市值順序列在後面。</li>
           <li>每檔使用同一個來源。年度無公開預估、暫時取不到資料或欠缺分析師人數時，相關欄位以「—」表示。</li>
         </ul>
       </details>
