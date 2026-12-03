@@ -70,6 +70,37 @@ export function prophet(prices, { market, lookback, hold, z, reference, latest }
   };
 }
 
+export const DAILY_PLAN_SETTINGS = Object.freeze({ lookback: 60, hold: 5, z: 1.645 });
+
+export function dailyPlanLists(market) {
+  const rs = market.rows
+    .filter(row => Number.isFinite(row.rs?.[20]) && Number.isFinite(row.returns?.[20]) && isPrice(row.close))
+    .sort((a, b) => b.rs[20] - a.rs[20] || b.returns[20] - a.returns[20] || a.capRank - b.capRank)
+    .slice(0, 5)
+    .map(row => ({ row, score: row.rs[20], return: row.returns[20] }));
+  const outperform = outperformRows(market, [10], 10)
+    .slice(0, 5)
+    .map(({ row, excess }) => ({ row, excess: excess[10] }));
+  return { rs, outperform };
+}
+
+export function dailyPlanLevels(row, prices, market) {
+  const entry = row.close;
+  const past = prices.slice(-DAILY_PLAN_SETTINGS.lookback);
+  if (!isPrice(entry) || past.length < DAILY_PLAN_SETTINGS.lookback || !past.every(isPrice)) {
+    return { entry, target: null, stop: null, state: 'missing' };
+  }
+  const { target, stop, bearish } = prophet(past, {
+    ...DAILY_PLAN_SETTINGS, market, reference: entry, latest: entry,
+  });
+  let state = 'ready';
+  if (bearish) state = 'bearish';
+  else if (stop === null) state = 'noStop';
+  else if (stop >= entry) state = 'stopAboveEntry';
+  else if (target <= entry) state = 'noUpside';
+  return { entry, target, stop, state };
+}
+
 function shiftMonths(day, months) {
   const [year, month, date] = day.split('-').map(Number);
   const result = new Date(Date.UTC(year, month - 1 + months, 1));

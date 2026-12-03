@@ -1,6 +1,6 @@
 import { $, amount, element, formatPrice, sign } from './ui.mjs';
 import {
-  OUTPERFORM_DAYS, STAGES, STRUCTURE_MONTHS, outperformRows, prophet,
+  OUTPERFORM_DAYS, STAGES, STRUCTURE_MONTHS, dailyPlanLevels, dailyPlanLists, outperformRows, prophet,
   scanStructure, structureStart, unpackSeries,
 } from './research.mjs';
 
@@ -153,6 +153,62 @@ function renderOutperform() {
   ]);
   $('outperform-table').replaceChildren(results.length ? table('跑贏大盤個股', headings, values) :
     element('p', '沒有符合條件的股票。', 'empty'));
+}
+
+const operationStates = {
+  ready: '',
+  missing: '歷史收盤資料不足',
+  unavailable: '行情暫時無法載入',
+  bearish: '暫不適用・停利低於停損',
+  noStop: '暫不適用・無有效停損價',
+  stopAboveEntry: '暫不適用・停損不低於入場',
+  noUpside: '暫不適用・停利未高於入場',
+};
+
+function operationStock(item, index, state, kind) {
+  const { row } = item;
+  const label = element('div', undefined, 'operation-stock');
+  const name = element('span', row.name, 'operation-name');
+  name.title = row.name;
+  const metric = kind === 'rs' ? `RS ${item.score} · ${amount(item.return)}` : amount(item.excess, ' pp');
+  label.append(element('strong', `${index + 1}. ${row.symbol}`), name, element('span', metric, 'operation-metric'));
+  if (state) label.append(element('span', state, 'operation-warning'));
+  return label;
+}
+
+async function renderOperations() {
+  const selected = context;
+  const { code, market } = selected;
+  const lists = dailyPlanLists(market);
+  const candidates = new Map(Object.values(lists).flat().map(({ row }) => [row.symbol, row]));
+  const existing = market.dailyPlan?.asOf === market.asOf ? market.dailyPlan.levels : {};
+  const status = $('operations-status');
+  status.textContent = '正在讀取最新收盤價位…';
+  for (const kind of Object.keys(lists)) $(`operations-${kind}`).replaceChildren();
+  const values = await Promise.all([...candidates].map(async ([symbol, row]) => {
+    if (Object.hasOwn(existing ?? {}, symbol)) return [symbol, existing[symbol]];
+    try {
+      const closes = await getSeries(selected, row, true);
+      return [symbol, dailyPlanLevels(row, closes, code)];
+    } catch {
+      return [symbol, { entry: row.close, target: null, stop: null, state: 'unavailable' }];
+    }
+  }));
+  if (selected !== context || toolName !== 'operations') return;
+  const bySymbol = new Map(values);
+  const unit = code === 'tw' ? '新台幣' : '美元';
+  status.textContent = `${market.asOf} 收盤・${candidates.size} 檔個股・價格單位 ${unit}`;
+  const headings = ['股票', '買入參考', '賣出停利', '賣出停損'];
+  for (const [kind, items] of Object.entries(lists)) {
+    const label = $(`operations-${kind}-title`).textContent;
+    const rows = items.map((item, index) => {
+      const { entry, target, stop, state } = bySymbol.get(item.row.symbol);
+      return [operationStock(item, index, operationStates[state], kind),
+        price(entry), price(target), price(stop)];
+    });
+    $(`operations-${kind}`).replaceChildren(rows.length ? table(label, headings, rows) :
+      element('p', '本期沒有符合條件的個股。', 'empty'));
+  }
 }
 
 async function runProphet() {
@@ -409,6 +465,7 @@ export function showResearch(tool) {
     if (prophetForm.checkValidity()) void runProphet();
   }
   if (tool === 'outperform') renderOutperform();
+  if (tool === 'operations') void renderOperations();
 }
 
 outperformForm.addEventListener('submit', event => event.preventDefault());
