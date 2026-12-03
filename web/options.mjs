@@ -1,4 +1,5 @@
 import { $, element, formatPrice } from './ui.mjs';
+import { renderTXO } from './options-charts.mjs';
 
 const daySelect = $('options-day');
 const expirySelect = $('options-expiry');
@@ -8,7 +9,7 @@ const next = $('options-next');
 const integer = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
 const strikesFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 3 });
 const sourceUrls = {
-  ToAlpha: 'https://toalpha.tw/market/options',
+  TAIFEX: 'https://www.taifex.com.tw/cht/3/dlOptDailyMarketView',
   Optionistics: 'https://www.optionistics.com/quotes/stock-option-chains/SPX',
   SquawkFlow: 'https://squawkflow.com/gex',
 };
@@ -87,34 +88,51 @@ function facts(chain) {
     fact('支撐', pretty(v.support), interest(v.putWallOi)),
     fact('最大痛苦點', pretty(v.pain)),
   ];
+  if (Number.isFinite(v.atm)) items.push(fact('價平跨式', `${pretty(v.atm)} 點`));
   if (Number.isFinite(v.iv)) items.push(fact('價平隱含波動率', `${(v.iv * 100).toFixed(1)}%`));
   return items;
 }
 
-function render() {
+function render(updateCharts = true) {
   const day = daySelect.value;
   const chain = snapshot.days[day].find(item => chainKey(item) === expirySelect.value);
   const filter = strikeFilter.value.trim().replace(/,/g, '');
   const rows = chain.strikes;
-  const shown = rows?.filter(([strike]) => !filter || strike === Number(filter));
+  let shown = rows?.filter(([strike]) => !filter || strike === Number(filter));
+  const taiwan = market === 'tw';
+  if (taiwan) {
+    const entries = Object.keys(snapshot.days).sort().filter(date => date <= day).flatMap(date => {
+      const match = snapshot.days[date].find(item => chainKey(item) === chainKey(chain));
+      return match ? [[date, match]] : [];
+    });
+    const previous = new Map((entries.at(-2)?.[1].strikes ?? []).map(([k, , call, , put]) => [k, [call, put]]));
+    const delta = (now, prior) => Number.isFinite(now) && Number.isFinite(prior) ? now - prior : null;
+    shown = shown?.map(([k, closeCall, oiCall, closePut, oiPut]) => {
+      const prior = previous.get(k);
+      return [k, closeCall, oiCall, delta(oiCall, prior?.[0]), closePut, oiPut, delta(oiPut, prior?.[1])];
+    });
+    if (updateCharts) {
+      $('options-charts').hidden = false;
+      renderTXO(chain, entries, day);
+    }
+  }
   $('options-strike-field').hidden = !rows;
   $('options-facts').replaceChildren(...facts(chain));
-  const source = market === 'tw' ? 'ToAlpha' : chain.source;
+  const source = taiwan ? 'TAIFEX' : chain.source;
   const url = new URL(sourceUrls[source]);
-  if (source === 'ToAlpha' && /^\d/.test(chain.series)) url.searchParams.set('e', chain.series);
   if (source === 'Optionistics') url.searchParams.set('date', day);
-  const link = element('a', source);
+  const link = element('a', taiwan ? '臺灣期貨交易所' : source);
   link.href = url;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   const readout = $('options-source');
-  readout.replaceChildren('資料來源 ', link, chain.interestDate ? ` · 未平倉資料日 ${chain.interestDate}` : '');
+  const suffix = taiwan ? ' · 日盤結算價與未平倉量，模型由本站計算'
+    : chain.interestDate ? ` · 未平倉資料日 ${chain.interestDate}` : '';
+  readout.replaceChildren('資料來源 ', link, suffix);
   $('options-status').textContent = `${day} · ${daySelect.options.length} 個可查日期` +
     (rows ? ` · ${shown.length} 個履約價` : '');
   const table = $('options-table');
-  const empty = rows ? '此契約沒有符合的履約價。'
-    : market === 'tw' ? '這個歷史日期可查 ToAlpha 公布的價位與區間。'
-      : '這個日期提供全契約 Gamma 價位。';
+  const empty = rows ? '此契約沒有符合的履約價。' : '這個日期提供全契約 Gamma 價位。';
   table.replaceChildren(shown?.length ? buildTable(shown) : element('p', empty, 'empty'));
 }
 
@@ -136,11 +154,12 @@ export async function showOptions(code) {
   market = code;
   snapshot = undefined;
   $('options-controls').hidden = true;
+  $('options-charts').hidden = true;
   $('options-status').textContent = '載入大盤選擇權資料…';
   $('options-source').replaceChildren();
   $('options-table').replaceChildren();
   try {
-    request ??= fetch('./index-options.json.gz').then(response => {
+    request ??= fetch('./index-options-taifex.json.gz').then(response => {
       if (!response.ok || !response.body) throw new Error('無法讀取資料');
       return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
     }).catch(error => { request = undefined; throw error; });
@@ -170,6 +189,6 @@ export async function showOptions(code) {
 
 daySelect.addEventListener('change', selectDay);
 expirySelect.addEventListener('change', render);
-strikeFilter.addEventListener('input', render);
+strikeFilter.addEventListener('input', () => render(false));
 previous.addEventListener('click', () => { daySelect.selectedIndex += 1; selectDay(); });
 next.addEventListener('click', () => { daySelect.selectedIndex -= 1; selectDay(); });

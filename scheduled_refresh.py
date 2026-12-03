@@ -22,7 +22,7 @@ from refresh import benchmark_history
 
 ORIGIN = "https://stock-coffee-rs-lab.seer51000.chatgpt.site"
 ROOT = Path(__file__).resolve().parent
-OPTIONS_FILE = "index-options.json.gz"
+OPTIONS_FILE = "index-options-taifex.json.gz"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -132,13 +132,13 @@ def publish(folder, token, expected=None):
                       "asOf": dates, "updatedAt": persisted["updatedAt"]}), flush=True)
 
 
-def refresh_options(folder, token, latest_us_day):
+def refresh_options(folder, token, latest_tw_day, latest_us_day):
     path = folder / OPTIONS_FILE
     try:
         previous = json.loads(gzip.decompress(call_site(token, "/" + OPTIONS_FILE, raw=True)))
     except (OSError, EOFError, ValueError):
         previous = {}
-    history = collect_options(previous, latest_us_day)
+    history = collect_options(previous, latest_tw_day, latest_us_day)
     if any(market["days"] for market in history.values()):
         write_history(path, history)
 
@@ -163,7 +163,7 @@ def run(token):
              "--through-us", cutoffs["us"], "--cache", str(cache), "--output", str(output)],
             check=True,
         )
-        refresh_options(output, token, expected["us"])
+        refresh_options(output, token, expected["tw"], expected["us"])
         publish(output, token, expected)
 
 
