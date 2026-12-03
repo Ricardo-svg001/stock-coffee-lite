@@ -6,7 +6,7 @@ const folder = resolve('dist/server');
 mkdirSync(folder, { recursive: true });
 copyFileSync('worker/index.js', folder + '/index.js');
 const assets = {};
-for (const name of ['index.html', 'style.css', 'app.mjs', 'screen.mjs', 'research.mjs', 'tools.mjs', 'ui.mjs', 'market.json']) {
+for (const name of ['index.html', 'style.css', 'app.mjs', 'screen.mjs', 'research.mjs', 'tools.mjs', 'ui.mjs', 'market.json', 'eps.json']) {
   const types = { html: 'text/html', css: 'text/css', mjs: 'application/javascript', json: 'application/json' };
   const key = name === 'index.html' ? '/' : '/' + name;
   assets[key] = [types[name.split('.').at(-1)] + '; charset=utf-8', readFileSync('web/' + name, 'utf8')];
@@ -18,7 +18,7 @@ for (const [code, market] of Object.entries(snapshot.markets)) {
 }
 const bundle = execFileSync('python3', ['-c',
   'import io,sys,zipfile; b=io.BytesIO(); z=zipfile.ZipFile(b,"w",zipfile.ZIP_DEFLATED); [z.write(p) for p in sys.argv[1:]]; z.close(); sys.stdout.buffer.write(b.getvalue())',
-  'scheduled_refresh.py', 'refresh.py', 'compile-structures.mjs', 'web/research.mjs', 'UPDATE.md']);
+  'scheduled_refresh.py', 'refresh.py', 'collect_eps.py', 'compile-structures.mjs', 'web/research.mjs', 'UPDATE.md']);
 assets['/internal/updater.zip'] = ['application/zip', bundle.toString('base64'), true];
 assets['/internal/refresh-plan'] = ['text/plain; charset=utf-8', readFileSync('UPDATE.md', 'utf8')];
 writeFileSync(folder + '/assets.js', 'export const assets=' + JSON.stringify(assets) + ';\n');

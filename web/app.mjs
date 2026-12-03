@@ -12,7 +12,7 @@ const toolInfo = {
   structure: ['飆股結構', '找出深度整理後重新接近前高的股票。'],
   prophet: ['先知不等式', '以個股歷史收盤試算短線停利價與停損線。'],
   outperform: ['跑贏大盤', '比較個股在相同交易期間的超額報酬。'],
-  operations: ['每日操作價位', '直接查看兩組強勢股前五名的買入、停利與停損參考價。'],
+  eps: ['EPS 預估', '比較兩組前五名股票的年度 EPS、獲利成長與前瞻本益比。'],
 };
 const toolLinks = [...document.querySelectorAll('[data-tool]')];
 let activeTool = parseTool();
@@ -178,6 +178,7 @@ function exportCsv() {
 
 function parseTool() {
   const value = new URLSearchParams(location.search).get('tool');
+  if (value === 'operations') return 'eps';
   return Object.hasOwn(toolInfo, value) ? value : 'rs';
 }
 

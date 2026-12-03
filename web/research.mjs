@@ -70,9 +70,7 @@ export function prophet(prices, { market, lookback, hold, z, reference, latest }
   };
 }
 
-export const DAILY_PLAN_SETTINGS = Object.freeze({ lookback: 60, hold: 5, z: 1.645 });
-
-export function dailyPlanLists(market) {
+export function dailyRankingLists(market) {
   const rs = market.rows
     .filter(row => Number.isFinite(row.rs?.[20]) && Number.isFinite(row.returns?.[20]) && isPrice(row.close))
     .sort((a, b) => b.rs[20] - a.rs[20] || b.returns[20] - a.returns[20] || a.capRank - b.capRank)
@@ -84,21 +82,21 @@ export function dailyPlanLists(market) {
   return { rs, outperform };
 }
 
-export function dailyPlanLevels(row, prices, market) {
-  const entry = row.close;
-  const past = prices.slice(-DAILY_PLAN_SETTINGS.lookback);
-  if (!isPrice(entry) || past.length < DAILY_PLAN_SETTINGS.lookback || !past.every(isPrice)) {
-    return { entry, target: null, stop: null, state: 'missing' };
-  }
-  const { target, stop, bearish } = prophet(past, {
-    ...DAILY_PLAN_SETTINGS, market, reference: entry, latest: entry,
+export function annualForecasts(record, baseYear, close, market) {
+  const years = record?.years ?? {};
+  const available = Object.keys(years).map(Number).filter(year => year >= baseYear && Number.isFinite(years[year]?.eps));
+  const start = market === 'us' && available.length ? Math.min(...available) : baseYear;
+  return [start, start + 1, start + 2].map(year => {
+    const estimate = years[year];
+    const eps = estimate?.eps;
+    return { year, eps, analysts: estimate?.analysts, fiscalEnd: estimate?.fiscalEnd,
+      pe: isPrice(close) && isPrice(eps) ? close / eps : null };
   });
-  let state = 'ready';
-  if (bearish) state = 'bearish';
-  else if (stop === null) state = 'noStop';
-  else if (stop >= entry) state = 'stopAboveEntry';
-  else if (target <= entry) state = 'noUpside';
-  return { entry, target, stop, state };
+}
+
+export function threeYearGrowth(forecasts) {
+  if (forecasts.length !== 3 || !forecasts.every(({ eps }) => isPrice(eps))) return null;
+  return (Math.sqrt(forecasts[2].eps / forecasts[0].eps) - 1) * 100;
 }
 
 function shiftMonths(day, months) {

@@ -26,7 +26,7 @@
       <a href="?tool=structure" data-tool="structure">飆股結構</a>
       <a href="?tool=prophet" data-tool="prophet">先知不等式</a>
       <a href="?tool=outperform" data-tool="outperform">跑贏大盤</a>
-      <a href="?tool=operations" data-tool="operations">操作價位</a>
+      <a href="?tool=eps" data-tool="eps">EPS 預估</a>
     </nav>
     <section class="hero" aria-labelledby="title">
       <div>
@@ -196,24 +196,25 @@
         </ul>
       </details>
     </section>
-    <section id="panel-operations" class="research-panel" aria-label="每日操作價位" hidden>
-      <p id="operations-status" class="tool-status" role="status"></p>
-      <div class="operations-grid">
-        <section class="card operation-card" aria-labelledby="operations-rs-title">
-          <h2 id="operations-rs-title">20 日 RS 前五名</h2>
-          <div id="operations-rs" class="table-scroll" tabindex="0" aria-labelledby="operations-rs-title"></div>
+    <section id="panel-eps" class="research-panel" aria-label="EPS 預估" hidden>
+      <p id="eps-status" class="tool-status" role="status"></p>
+      <div class="eps-groups">
+        <section class="card eps-card" aria-labelledby="eps-rs-title">
+          <h2 id="eps-rs-title">20 日 RS 前五名</h2>
+          <div id="eps-rs" class="table-scroll" tabindex="0" aria-labelledby="eps-rs-title"></div>
         </section>
-        <section class="card operation-card" aria-labelledby="operations-outperform-title">
-          <h2 id="operations-outperform-title">10 日跑贏大盤前五名</h2>
-          <div id="operations-outperform" class="table-scroll" tabindex="0" aria-labelledby="operations-outperform-title"></div>
+        <section class="card eps-card" aria-labelledby="eps-outperform-title">
+          <h2 id="eps-outperform-title">10 日跑贏大盤前五名</h2>
+          <div id="eps-outperform" class="table-scroll" tabindex="0" aria-labelledby="eps-outperform-title"></div>
         </section>
       </div>
-      <details class="method" open>
-        <summary>試算方式</summary>
+      <details class="method">
+        <summary>預估資料與計算方式</summary>
         <ul>
-          <li>每日使用最新已成功更新的收盤資料。入場用最新收盤價做參考，停利與停損沿用先知不等式，回看 60 個交易日、預計持有 5 日、z＝1.645。</li>
-          <li>兩榜都入選的股票保留各自名次，使用同一組試算價。10 日榜依超額報酬排序，只顯示跑贏大盤的股票。</li>
-          <li>停損須低於買入參考價，停利須高於買入參考價。價位順序不成立時，頁面會標示「暫不適用」。</li>
+          <li>台股按曆年顯示。美股按來源提供的會計年度顯示，財年結束月份依公司而異。</li>
+          <li>前瞻本益比＝表內收盤價 ÷ 該年度 EPS 預估。EPS 小於或等於零時，本益比顯示「—」。</li>
+          <li>EPS 年化成長率使用第一年至第三年，跨兩個年度。連續三年都有正 EPS 預估時才顯示。</li>
+          <li>每檔使用同一個來源。年度無公開預估、暫時取不到資料或欠缺分析師人數時，相關欄位以「—」表示。</li>
         </ul>
       </details>
     </section>

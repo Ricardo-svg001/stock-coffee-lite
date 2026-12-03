@@ -1,7 +1,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dailyPlanLevels, dailyPlanLists, scanStructure, structureStart, STRUCTURE_MONTHS, unpackSeries } from './web/research.mjs';
+import { dailyRankingLists, scanStructure, structureStart, STRUCTURE_MONTHS, unpackSeries } from './web/research.mjs';
 
 const root = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('./web', import.meta.url));
 const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'));
@@ -21,12 +21,9 @@ for (const [code, market] of Object.entries(snapshot.markets)) {
       return { current, last: history.at(-1), rounds: history.length, reason };
     });
   }
-  const { rs, outperform } = dailyPlanLists(market);
-  const candidates = new Map([...rs, ...outperform].map(({ row }) => [row.symbol, row]));
-  const levels = Object.fromEntries([...candidates].map(([symbol, row]) => [
-    symbol, dailyPlanLevels(row, unpackSeries(groups.get(row.historyGroup), row, code, true), code),
-  ]));
-  market.dailyPlan = { asOf: market.asOf, levels };
+  const lists = Object.values(dailyRankingLists(market)).flat();
+  market.epsForecast = { asOf: market.asOf, symbols: [...new Set(lists.map(({ row }) => row.symbol))] };
+  delete market.dailyPlan;
   const path = join(root, 'history', `structure-${code}-${market.asOf}.json`);
   const temporary = path + '.tmp';
   writeFileSync(temporary, JSON.stringify({ asOf: market.asOf, rows: out }));
