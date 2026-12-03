@@ -12,7 +12,7 @@ const toolInfo = {
   structure: ['飆股結構', '找出深度整理後重新接近前高的股票。'],
   prophet: ['先知不等式', '以個股歷史收盤試算短線停利價與停損線。'],
   outperform: ['跑贏大盤', '比較個股在相同交易期間的超額報酬。'],
-  eps: ['EPS 預估', '比較兩組前五名股票的年度 EPS、獲利成長與前瞻本益比。'],
+  eps: ['EPS 預估', '市值前 300 檔依 EPS 年化成長率排序。'],
 };
 const toolLinks = [...document.querySelectorAll('[data-tool]')];
 let activeTool = parseTool();

@@ -135,9 +135,12 @@ dialog h2{margin-top:4px}
 @media(max-width:700px){.tool-nav{margin-top:10px;gap:4px}.tool-nav a{flex:1;padding:6px 3px;font-size:.78rem;min-height:36px}.tool-nav+.hero{margin-top:8px}.research-card{padding:11px 10px 0}.tool-form{gap:7px 8px}.tool-form label{font-size:.8rem}.tool-form .grow{min-width:142px}.tool-form input[type=number]{width:93px}.tool-form input,.tool-form select{min-height:36px}.research-scroll{margin-inline:-10px}.research-scroll th,.research-scroll td{padding-inline:8px}.research-pages{margin-inline:-9px}.research-facts{grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px}.research-facts div{padding:7px 8px}#structure-chart{height:183px}}
 
 
-.eps-groups{display:grid;gap:12px}
 .eps-card{overflow:hidden}
-.eps-card h2{padding:14px 16px;font-size:1rem}
+.eps-toolbar{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.eps-toolbar h2{font-size:1rem;margin:0}
+.eps-toolbar .tool-status{margin:6px 0 0}
+.eps-toolbar .search input{min-width:190px}
+.eps-card .research-pages{margin:0}
 .eps-stock,.eps-value{display:grid;gap:2px;line-height:1.25}
 .eps-stock{min-width:98px;white-space:normal}
 .eps-value{min-width:76px}

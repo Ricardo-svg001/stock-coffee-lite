@@ -1,15 +1,17 @@
-"""Fetch publicly displayed annual EPS estimates for the two ranked lists."""
+"""Fetch publicly displayed annual EPS estimates for each market’s stock universe."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 import html
 import json
 import math
 from pathlib import Path
 import re
+from threading import Lock
+from time import monotonic, sleep
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -21,15 +23,52 @@ def number(value):
     return result if math.isfinite(result) else None
 
 
+# Price and EPS providers are separate. Space requests to each public EPS host
+# even when the two markets are fetched concurrently.
+_request_lock = Lock()
+_next_request = {}
+_unavailable_until = {}
+_REQUEST_INTERVAL = 0.16
+
+
+def _pace(url):
+    origin = urlsplit(url).netloc
+    while True:
+        with _request_lock:
+            now = monotonic()
+            if _unavailable_until.get(origin, 0) > now:
+                raise OSError("provider asked us to delay new requests")
+            delay = _next_request.get(origin, now) - now
+            if delay <= 0:
+                _next_request[origin] = now + _REQUEST_INTERVAL
+                return
+        sleep(delay)
+
+
 def get(url):
     request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json,text/html"})
-    try:
-        with urlopen(request, timeout=9) as response:
-            return response.read().decode("utf-8")
-    except HTTPError as error:
-        if error.code == 404:
-            return ""
-        raise
+    for attempt in range(2):
+        _pace(url)
+        try:
+            with urlopen(request, timeout=9) as response:
+                return response.read().decode("utf-8")
+        except HTTPError as error:
+            if error.code == 404:
+                return ""
+            if attempt or error.code not in {429, 502, 503, 504}:
+                raise
+            retry_after = number(error.headers.get("Retry-After"))
+            delay = max(2, retry_after or 0)
+            # Defer queued traffic to that host as well as the retry.
+            with _request_lock:
+                host = urlsplit(url).netloc
+                until = monotonic() + delay
+                if delay > 30:
+                    _unavailable_until[host] = until
+                else:
+                    _next_request[host] = max(_next_request[host], until)
+            if delay > 30:
+                raise
 
 
 def rows_of(table):
@@ -149,25 +188,31 @@ def write_json(path, data):
     temporary.replace(path)
 
 
+def _market_estimates(code, market, stamp):
+    rows = {row["symbol"]: row for row in market["rows"]}
+    year = int(market["asOf"][:4])
+    result = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        jobs = {pool.submit(fetch_one, code, row, year): symbol for symbol, row in rows.items()}
+        for index, job in enumerate(as_completed(jobs), start=1):
+            result[jobs[job]] = job.result()
+            if index % 50 == 0 or index == len(rows):
+                covered = sum("years" in entry for entry in result.values())
+                print(f"EPS {code.upper()}: {index}/{len(rows)} checked, {covered} with estimates", flush=True)
+    return dict(asOf=market["asOf"], fetchedAt=stamp, symbols=list(rows),
+                bySymbol={symbol: result[symbol] for symbol in rows})
+
+
 def update_estimates(path):
     data = json.loads(path.read_text())
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        jobs = {}
-        for code, market in data["markets"].items():
-            wanted = set(market["epsForecast"]["symbols"])
-            year = int(market["asOf"][:4])
-            jobs[code] = {
-                row["symbol"]: pool.submit(fetch_one, code, row, year)
-                for row in market["rows"] if row["symbol"] in wanted
-            }
-        for code, batch in jobs.items():
-            found = {symbol: job.result() for symbol, job in batch.items()}
-            forecast = data["markets"][code]["epsForecast"]
-            forecast.update(fetchedAt=stamp, bySymbol=found)
-            print(f"EPS {code.upper()}: {sum('years' in record for record in found.values())}/{len(found)} symbols", flush=True)
+    with ThreadPoolExecutor(max_workers=len(data["markets"])) as pool:
+        jobs = {code: pool.submit(_market_estimates, code, market, stamp) for code, market in data["markets"].items()}
+        estimates = {code: job.result() for code, job in jobs.items()}
+    for code, entry in data["markets"].items():
+        entry["epsForecast"] = estimates[code]
     write_json(path, data)
-    return {code: entry["epsForecast"] for code, entry in data["markets"].items()}
+    return estimates
 
 
 if __name__ == "__main__":
