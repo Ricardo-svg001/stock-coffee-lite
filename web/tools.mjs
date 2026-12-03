@@ -163,7 +163,8 @@ function coversMarket(forecast, market) {
 }
 
 async function forecastsFor(market, code) {
-  if (coversMarket(market.epsForecast, market)) return market.epsForecast;
+  const embedded = market.epsForecast;
+  const embeddedCoversMarket = coversMarket(embedded, market);
   bootstrapForecasts ??= fetch('./eps.json').then(response => {
     if (!response.ok) throw new Error('EPS 資料載入失敗');
     return response.json();
@@ -172,8 +173,9 @@ async function forecastsFor(market, code) {
     return null;
   });
   const initial = (await bootstrapForecasts)?.[code];
+  if (embeddedCoversMarket && Date.parse(embedded.fetchedAt) > Date.parse(initial?.fetchedAt)) return embedded;
   if (coversMarket(initial, market)) return initial;
-  return market.epsForecast?.asOf === market.asOf ? market.epsForecast : null;
+  return embedded?.asOf === market.asOf ? embedded : null;
 }
 
 function epsStock({ row, rank }) {
@@ -197,12 +199,38 @@ function forecastCell(entry) {
   return node;
 }
 
+const taipeiTimestamp = new Intl.DateTimeFormat('zh-TW', {
+  timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function forecastSource(record) {
+  if (!record?.source) {
+    return element('span', record?.state === 'missing' ? '未取得公開預估' : '資料待更新', 'eps-meta');
+  }
+  const source = element(record.url ? 'a' : 'span', record.source, 'eps-source');
+  if (record.url) {
+    source.href = record.url;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+  }
+  const label = element('div', undefined, 'eps-source-info');
+  const date = record.sourceAsOf
+    ? element('time', record.sourceAsOf, 'eps-meta')
+    : element('span', '來源日期未確認', 'eps-meta');
+  if (record.sourceAsOf) date.dateTime = record.sourceAsOf;
+  label.append(source, date);
+  return label;
+}
+
 async function renderEps() {
   const selected = context;
   const { code, market } = selected;
   const status = $('eps-status');
+  const dates = $('eps-data-dates');
   if (!selected.epsRows) {
     status.textContent = '讀取市值前 300 檔的 EPS 預估…';
+    dates.hidden = true;
     $('eps-table').replaceChildren();
     $('eps-pages').replaceChildren();
     const forecast = await forecastsFor(market, code);
@@ -218,28 +246,21 @@ async function renderEps() {
   const currency = code === 'tw' ? '新台幣' : '美元';
   const query = epsSearch.value.trim().toLocaleLowerCase();
   const matches = query ? ranked.filter(({ row }) => matchedName(row, query)) : ranked;
-  status.textContent = `${market.asOf} 收盤・${coverage} / ${ranked.length} 檔有預估・${comparable} 檔可算年化・每股 ${currency}`;
-  if (forecast?.fetchedAt) {
-    const collected = new Date(forecast.fetchedAt);
-    if (Number.isFinite(collected.getTime())) {
-      status.textContent += '・預估擷取 ' + collected.toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' });
-    }
-  }
+  status.textContent = `${coverage} / ${ranked.length} 檔有預估・${comparable} 檔可算年化・每股 ${currency}`;
   if (!coversMarket(forecast, market)) status.textContent += '・本期部分預估待更新';
   if (query) status.textContent += `・搜尋 ${matches.length} 檔`;
+  const collected = Date.parse(forecast?.fetchedAt);
+  const fetchTime = Number.isFinite(collected) ? `${taipeiTimestamp.format(collected)}（台灣時間）` : '待更新';
+  const latestSourceDate = ranked.reduce((latest, { record }) =>
+    record?.sourceAsOf > latest ? record.sourceAsOf : latest, '');
+  dates.textContent = `收盤基準日 ${market.asOf}・本批 EPS 擷取 ${fetchTime}・最新可核對的來源日期 ${latestSourceDate || '未確認'}`;
+  dates.hidden = false;
 
   const page = pageRows('eps', matches, renderEps);
-  const headings = ['股票', 'EPS 年化成長', '收盤價', '年度一 EPS', '年度二 EPS', '年度三 EPS', '預估來源'];
+  const headings = ['股票', 'EPS 年化成長', '收盤價', '年度一 EPS', '年度二 EPS', '年度三 EPS', '預估來源與日期'];
   const rows = page.map(item => {
     const { row, record, estimates, growth } = item;
-    const source = record?.source ? element('a', record.source, 'eps-source') :
-      element('span', record?.state === 'missing' ? '未取得公開預估' : '資料待更新', 'eps-meta');
-    if (record?.url) {
-      source.href = record.url;
-      source.target = '_blank';
-      source.rel = 'noopener noreferrer';
-    }
-    return [epsStock(item), numeric(growth), price(row.close), ...estimates.map(forecastCell), source];
+    return [epsStock(item), numeric(growth), price(row.close), ...estimates.map(forecastCell), forecastSource(record)];
   });
   $('eps-table').replaceChildren(rows.length ? table('EPS 年化成長率由高到低', headings, rows) :
     element('p', '沒有符合搜尋的股票。', 'empty'));

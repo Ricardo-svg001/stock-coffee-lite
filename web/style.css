@@ -141,7 +141,7 @@ dialog h2{margin-top:4px}
 .eps-toolbar .tool-status{margin:6px 0 0}
 .eps-toolbar .search input{min-width:190px}
 .eps-card .research-pages{margin:0}
-.eps-stock,.eps-value{display:grid;gap:2px;line-height:1.25}
+.eps-stock,.eps-value,.eps-source-info{display:grid;gap:2px;line-height:1.25}
 .eps-stock{min-width:98px;white-space:normal}
 .eps-value{min-width:76px}
 .eps-company,.eps-meta,.eps-source{font-size:.8rem}

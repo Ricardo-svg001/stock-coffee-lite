@@ -109,6 +109,43 @@ def catalog(items):
             for year, eps, count, end in items if eps is not None}
 
 
+def forecast_date(value):
+    if not isinstance(value, str):
+        return None
+    for pattern in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(value.strip(), pattern).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def toalpha_forecast_date(page, years):
+    # This date belongs to the annual consensus chart, separate from the quote header.
+    match = re.search(r"未來年度為分析師共識預估\s*[（(]\s*(20\d{2}-\d{2}-\d{2})\s*[）)]", page)
+    if not match or not years:
+        return None
+    table = re.search(r"<table\b[^>]*>.*?</table>", page[match.end():], re.S | re.I)
+    if not table or "</section>" in page[match.end():match.end() + table.start()]:
+        return None
+    rows = list(rows_of(table[0]))
+    if not rows or rows[0][:2] != ["年度", "EPS(元)"]:
+        return None
+    estimates = {row[0][:4]: number(row[1]) for row in rows[1:]
+                 if len(row) >= 2 and re.fullmatch(r"20\d{2}\s+預估", row[0])}
+    if all(estimates.get(year) == entry["eps"] for year, entry in years.items()):
+        return forecast_date(match[1])
+    return None
+
+
+def load_toalpha_forecast_date(symbol, years):
+    try:
+        return toalpha_forecast_date(get(f"https://toalpha.tw/stock/{symbol}/eps"), years)
+    except (OSError, UnicodeError) as error:
+        print(f"EPS {symbol} ToAlpha forecast date: {error}", flush=True)
+        return None
+
+
 def nasdaq_estimates(page, symbol):
     if not page:
         return {}
@@ -155,14 +192,20 @@ def fetch_one(code, row, first_year):
     def consider(source, url, transform, link=None):
         nonlocal failures
         try:
-            years = transform(get(url))
+            page = get(url)
+            years = transform(page)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             print(f"EPS {symbol} {source}: {error}", flush=True)
             failures += 1
             return
         years = {year: value for year, value in years.items() if int(year) >= first_year}
         if years:
-            candidates.append((len(years), dict(source=source, url=link or url, currency=currency, years=years)))
+            record = dict(source=source, url=link or url, currency=currency, years=years)
+            if source == "Nasdaq":
+                annual = json.loads(page)["data"]["yearlyForecast"]
+                if source_date := forecast_date(annual.get("asOf")):
+                    record["sourceAsOf"] = source_date
+            candidates.append((len(years), record))
 
     if code == "us":
         ticker = quote(symbol.replace(".", "-"), safe="")
@@ -179,7 +222,11 @@ def fetch_one(code, row, first_year):
         consider("Yahoo Finance", yahoo_url, lambda page: yahoo_estimates(page, currency))
     if not candidates:
         return {"state": "unavailable" if failures else "missing"}
-    return max(candidates, key=lambda pair: pair[0])[1]
+    record = max(candidates, key=lambda pair: pair[0])[1]
+    if record["source"] == "ToAlpha":
+        if source_date := load_toalpha_forecast_date(symbol, record["years"]):
+            record["sourceAsOf"] = source_date
+    return record
 
 
 def write_json(path, data):
