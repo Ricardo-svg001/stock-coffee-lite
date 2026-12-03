@@ -1,7 +1,7 @@
 import { $, amount, element, formatPrice, sign } from './ui.mjs';
 import {
-  OUTPERFORM_DAYS, STAGES, STRUCTURE_MONTHS, dailyPlanLevels, dailyPlanLists, outperformRows, prophet,
-  scanStructure, structureStart, unpackSeries,
+  OUTPERFORM_DAYS, STAGES, STRUCTURE_MONTHS, annualForecasts, dailyRankingLists, outperformRows, prophet,
+  scanStructure, structureStart, threeYearGrowth, unpackSeries,
 } from './research.mjs';
 
 const sectorLabels = {
@@ -155,58 +155,81 @@ function renderOutperform() {
     element('p', '沒有符合條件的股票。', 'empty'));
 }
 
-const operationStates = {
-  ready: '',
-  missing: '歷史收盤資料不足',
-  unavailable: '行情暫時無法載入',
-  bearish: '暫不適用・停利低於停損',
-  noStop: '暫不適用・無有效停損價',
-  stopAboveEntry: '暫不適用・停損不低於入場',
-  noUpside: '暫不適用・停利未高於入場',
-};
+let bootstrapForecasts;
+async function forecastsFor(market, code) {
+  if (market.epsForecast?.asOf === market.asOf && market.epsForecast.bySymbol) return market.epsForecast;
+  bootstrapForecasts ??= fetch('./eps.json').then(response => {
+    if (!response.ok) throw new Error('EPS 資料載入失敗');
+    return response.json();
+  }).catch(() => {
+    bootstrapForecasts = undefined;
+    return null;
+  });
+  const initial = (await bootstrapForecasts)?.[code];
+  return initial?.asOf === market.asOf ? initial : null;
+}
 
-function operationStock(item, index, state, kind) {
+function epsStock(item, index, kind) {
   const { row } = item;
-  const label = element('div', undefined, 'operation-stock');
-  const name = element('span', row.name, 'operation-name');
+  const label = element('div', undefined, 'eps-stock');
+  const name = element('span', row.name, 'eps-company');
   name.title = row.name;
-  const metric = kind === 'rs' ? `RS ${item.score} · ${amount(item.return)}` : amount(item.excess, ' pp');
-  label.append(element('strong', `${index + 1}. ${row.symbol}`), name, element('span', metric, 'operation-metric'));
-  if (state) label.append(element('span', state, 'operation-warning'));
+  const rankMetric = kind === 'rs' ? `RS ${item.score} · ${amount(item.return)}` : amount(item.excess, ' pp');
+  label.append(element('strong', `${index + 1}. ${row.symbol}`), name, element('span', rankMetric, 'eps-meta'));
   return label;
 }
 
-async function renderOperations() {
+function forecastCell(entry) {
+  const node = element('div', undefined, 'eps-value');
+  const label = entry.fiscalEnd ? `FY ${entry.year} · ${entry.fiscalEnd.split(' ')[0]}` : `FY ${entry.year}`;
+  node.append(element('span', label, 'eps-meta'), element('strong', price(entry.eps)));
+  if (Number.isFinite(entry.eps)) {
+    const pe = Number.isFinite(entry.pe) ? `${entry.pe.toFixed(1)} 倍` : '—';
+    node.append(element('span', `本益比 ${pe}`, 'eps-meta'));
+    if (entry.analysts) node.append(element('span', `${entry.analysts} 位分析師`, 'eps-meta'));
+  }
+  return node;
+}
+
+async function renderEps() {
   const selected = context;
   const { code, market } = selected;
-  const lists = dailyPlanLists(market);
-  const candidates = new Map(Object.values(lists).flat().map(({ row }) => [row.symbol, row]));
-  const existing = market.dailyPlan?.asOf === market.asOf ? market.dailyPlan.levels : {};
-  const status = $('operations-status');
-  status.textContent = '正在讀取最新收盤價位…';
-  for (const kind of Object.keys(lists)) $(`operations-${kind}`).replaceChildren();
-  const values = await Promise.all([...candidates].map(async ([symbol, row]) => {
-    if (Object.hasOwn(existing ?? {}, symbol)) return [symbol, existing[symbol]];
-    try {
-      const closes = await getSeries(selected, row, true);
-      return [symbol, dailyPlanLevels(row, closes, code)];
-    } catch {
-      return [symbol, { entry: row.close, target: null, stop: null, state: 'unavailable' }];
+  const status = $('eps-status');
+  status.textContent = '讀取年度 EPS 預估…';
+  const lists = dailyRankingLists(market);
+  for (const kind of Object.keys(lists)) $(`eps-${kind}`).replaceChildren();
+  const forecast = await forecastsFor(market, code);
+  if (selected !== context || toolName !== 'eps') return;
+  const bySymbol = forecast?.bySymbol ?? {};
+  const symbols = new Set(Object.values(lists).flat().map(({ row }) => row.symbol));
+  const coverage = [...symbols].filter(symbol => bySymbol[symbol]?.years).length;
+  const currency = code === 'tw' ? '新台幣' : '美元';
+  status.textContent = `${market.asOf} 收盤・${coverage} / ${symbols.size} 檔有預估・每股 ${currency}`;
+  if (forecast?.fetchedAt) {
+    const collected = new Date(forecast.fetchedAt);
+    if (Number.isFinite(collected.getTime())) {
+      status.textContent += '・預估資料擷取 ' + collected.toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' });
     }
-  }));
-  if (selected !== context || toolName !== 'operations') return;
-  const bySymbol = new Map(values);
-  const unit = code === 'tw' ? '新台幣' : '美元';
-  status.textContent = `${market.asOf} 收盤・${candidates.size} 檔個股・價格單位 ${unit}`;
-  const headings = ['股票', '買入參考', '賣出停利', '賣出停損'];
+  }
+  if (!forecast) status.textContent += '・本期預估資料未齊';
+  const headings = ['股票', '收盤價', '年度一 EPS', '年度二 EPS', '年度三 EPS', 'EPS 年化成長', '預估來源'];
+  const firstYear = Number(market.asOf.slice(0, 4));
   for (const [kind, items] of Object.entries(lists)) {
-    const label = $(`operations-${kind}-title`).textContent;
+    const title = $(`eps-${kind}-title`).textContent;
     const rows = items.map((item, index) => {
-      const { entry, target, stop, state } = bySymbol.get(item.row.symbol);
-      return [operationStock(item, index, operationStates[state], kind),
-        price(entry), price(target), price(stop)];
+      const record = bySymbol[item.row.symbol];
+      const estimates = annualForecasts(record, firstYear, item.row.close, code);
+      const source = record?.source ? element('a', record.source, 'eps-source') :
+        element('span', record?.state === 'unavailable' ? '暫時無法取得' : '無公開預估', 'eps-meta');
+      if (record?.url) {
+        source.href = record.url;
+        source.target = '_blank';
+        source.rel = 'noopener noreferrer';
+      }
+      return [epsStock(item, index, kind), price(item.row.close), ...estimates.map(forecastCell),
+        numeric(threeYearGrowth(estimates)), source];
     });
-    $(`operations-${kind}`).replaceChildren(rows.length ? table(label, headings, rows) :
+    $(`eps-${kind}`).replaceChildren(rows.length ? table(title, headings, rows) :
       element('p', '本期沒有符合條件的個股。', 'empty'));
   }
 }
@@ -465,7 +488,7 @@ export function showResearch(tool) {
     if (prophetForm.checkValidity()) void runProphet();
   }
   if (tool === 'outperform') renderOutperform();
-  if (tool === 'operations') void renderOperations();
+  if (tool === 'eps') void renderEps();
 }
 
 outperformForm.addEventListener('submit', event => event.preventDefault());

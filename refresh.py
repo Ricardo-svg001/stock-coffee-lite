@@ -16,6 +16,8 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from collect_eps import update_estimates
+
 PERIODS = (20, 60, 120, 250)
 OUTPERFORM_PERIODS = (5, 10, 20, 60)
 HISTORY_GROUP_SIZE = 20
@@ -279,6 +281,7 @@ def main():
         write_json(temporary, dict(fetchedAt=datetime.now(timezone.utc).isoformat(), markets=result))
         compiler = Path(__file__).resolve().with_name("compile-structures.mjs")
         subprocess.run(["node", str(compiler), str(stage)], check=True)
+        update_estimates(temporary)
         files = tuple(history_stage.iterdir())
         for path in files:
             os.replace(path, history / path.name)
