@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15352b">
+  <meta name="description" content="從台美股市值前 300 檔查相對強弱排名、均線位置與排列。">
+  <title>選股研究工具｜Stock Coffee</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">SC</span><span>Stock Coffee<small>台股美股咖啡館</small></span></div>
+      <nav class="markets" aria-label="選擇市場">
+        <button type="button" data-market="tw" aria-pressed="true">台股</button>
+        <button type="button" data-market="us" aria-pressed="false">美股</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <nav class="tool-nav" aria-label="選股工具">
+      <a href="?" data-tool="rs" aria-current="page">RS 與均線</a>
+      <a href="?tool=structure" data-tool="structure">飆股結構</a>
+      <a href="?tool=prophet" data-tool="prophet">先知不等式</a>
+      <a href="?tool=outperform" data-tool="outperform">跑贏大盤</a>
+    </nav>
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="overline" id="market-label">台股選股</p>
+        <h1 id="title">RS 與均線選股</h1>
+        <p class="intro" id="intro">比較誰領先市場，再用均線找出符合趨勢的股票。</p>
+      </div>
+      <div class="data-card">
+        <span class="data-label"><i></i> 收盤資料</span>
+        <strong id="date">—</strong>
+        <span id="universe">各市場市值前 300 檔</span>
+      </div>
+    </section>
+
+    <section id="panel-rs">
+    <div class="highlights" aria-label="期間摘要">
+      <div><span id="baseline-label">大盤報酬</span><strong id="baseline">—</strong></div>
+      <div><span>跑贏大盤</span><strong id="beat-count">—</strong></div>
+      <div><span>樣本中位報酬</span><strong id="median">—</strong></div>
+      <div><span>可計算 RS</span><strong id="coverage">—</strong></div>
+    </div>
+
+    <div class="work">
+      <aside class="card filters" aria-labelledby="filter-title">
+        <div class="section-top"><h2 id="filter-title">篩選條件</h2><button type="button" class="reset" id="reset">清除篩選</button></div>
+        <form id="filters">
+          <fieldset class="group">
+            <legend>RS 比較期間</legend>
+            <div class="pills">
+              <label><input type="radio" name="period" value="20"><span>20 日</span></label>
+              <label><input type="radio" name="period" value="60" checked><span>60 日</span></label>
+              <label><input type="radio" name="period" value="120"><span>120 日</span></label>
+              <label><input type="radio" name="period" value="250"><span>250 日</span></label>
+            </div>
+            <label class="select-line"><span>最低 RS</span>
+              <select id="minimum" name="minimum"><option value="0">不限</option><option value="81">大於 80</option><option value="90">至少 90</option><option value="95">至少 95</option></select>
+            </label>
+            <label class="check"><input type="checkbox" name="beat"> 只看跑贏大盤</label>
+          </fieldset>
+          <fieldset class="group averages">
+            <legend class="desktop-ma-label">均線篩選</legend>
+            <button type="button" class="mobile-ma-toggle" id="toggle-ma" aria-expanded="false" aria-controls="ma-panel">均線篩選 <span id="ma-active"></span></button>
+            <div id="ma-panel">
+            <label class="select-line"><span>均線排列</span>
+              <select id="arrangement" name="arrangement">
+                <option value="">不限</option><option value="strictUp">嚴格多頭</option><option value="looseUp">寬鬆多頭</option>
+                <option value="strictDown">嚴格空頭</option><option value="looseDown">寬鬆空頭</option><option value="cluster">均線糾結 ≤ 5%</option>
+              </select>
+            </label>
+            <small id="order-guide" hidden></small>
+            <div id="ma-controls"></div>
+            </div>
+          </fieldset>
+        </form>
+      </aside>
+
+      <section class="card results" aria-labelledby="results-title">
+        <div class="results-head">
+          <div class="section-top result-top"><div><h2 id="results-title">RS 排行</h2><p id="match-count" role="status">載入行情中…</p></div><button type="button" id="export" class="outline" disabled>匯出 CSV</button></div>
+          <div class="result-inputs">
+            <label class="search"><span class="sr-only">搜尋股票代號或名稱</span><input id="search" type="search" placeholder="搜尋股票代號或名稱"></label>
+            <label><span class="sr-only">結果排序</span><select id="sort"><option value="rs">RS 由高到低</option><option value="excess">超額報酬由高到低</option><option value="cap">市值由大到小</option><option value="pullback">離均線最近</option></select></label>
+            <label id="near-field" hidden><span class="sr-only">排序用均線</span><select id="near"></select></label>
+          </div>
+        </div>
+        <div id="table-scroll" class="table-scroll" tabindex="0" aria-label="排行表，可左右捲動">
+          <table>
+            <caption class="sr-only">股票相對強弱排行。均線欄顯示收盤價相對均線的乖離。</caption>
+            <thead id="head"></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty" hidden></div>
+        <div id="pagination" class="pagination" hidden>
+          <span id="page-count"></span>
+          <div><button type="button" class="outline" id="prev">上一頁</button><button type="button" class="outline" id="next">下一頁</button></div>
+        </div>
+      </section>
+    </div>
+
+    <details class="method">
+      <summary>計算方式與資料來源</summary>
+      <ul>
+        <li>RS 以選定期數的還原收盤報酬排序，換算成 1～99 分。同報酬取平均名次。各期可計算檔數依行情覆蓋而異，篩選條件只改變顯示名單。</li>
+        <li>均線採最近 N 個市場交易日的還原收盤價簡單平均，換算到最新收盤價的尺度。乖離率＝（收盤價 ÷ 均線 − 1）× 100%。缺少交易日行情時該均線留空。</li>
+        <li>「附近 ±3%」包含均線上下兩側。多項均線條件必須同時成立。糾結指四條排列均線的最高值 ÷ 最低值 − 1 ≤ 5%。</li>
+        <li>超額報酬＝個股含息還原報酬減同期間價格指數報酬，單位為百分點。</li>
+        <li>台股母體涵蓋上市、上櫃普通股。美股涵蓋 NYSE、Nasdaq、NYSE American 普通股。母體取自 <a href="https://www.tradingview.com/screener/" target="_blank" rel="noopener">TradingView 市值資料</a>，日線與指數主要取自 <a href="https://finance.yahoo.com/" target="_blank" rel="noopener">Yahoo Finance</a>。加權指數當日缺值時使用臺灣證交所的收盤指數。台股公司簡稱取自證交所與櫃買中心。</li>
+        <li>每天台灣時間 07:30 更新收盤資料。休市或行情尚未齊備時，頁面保留上次成功的資料。</li>
+      </ul>
+    </details>
+    </section>
+
+    <section id="panel-structure" class="research-panel" aria-label="飆股結構" hidden>
+      <div class="card research-card">
+        <form id="structure-form" class="tool-form">
+          <label>回看期間<select name="months"><option value="6">6 個月</option><option value="12" selected>1 年</option><option value="24">2 年</option><option value="60">5 年</option></select></label>
+          <label>結構階段<select name="stage"><option value="">全部目前候選</option><option value="forming">結構發展中</option><option value="near">結構接近完成</option><option value="confirmed">結構符合</option><option value="history">曾確認過的股票</option></select></label>
+          <label>圖形型態<select name="pattern"><option value="">全部型態</option><option value="u">U 型底</option><option value="cup">杯柄</option><option value="either">U 型底或杯柄</option></select></label>
+          <label>產業<select name="sector" id="structure-sector"></select></label>
+          <label class="grow">股票代號或名稱<input name="search" type="search" placeholder="搜尋結果或檢查單股"></label>
+          <button type="submit" class="outline">檢查單股</button>
+        </form>
+        <p class="tool-status" id="structure-status" role="status"></p>
+        <div class="table-scroll research-scroll" tabindex="0" aria-label="飆股結構候選，可左右捲動" id="structure-table"></div>
+        <div id="structure-pages" class="pagination research-pages"></div>
+      </div>
+      <details class="method">
+        <summary>結構門檻與型態判斷</summary>
+        <ul>
+          <li>找出前高、至少 20% 回落，以及從前高起至少 3 個月的整理。回到前高 80% 為發展中，90% 為接近完成。回到 98% 且近 20、40 或 60 個交易日任一期上漲超過 30%，視為符合。</li>
+          <li>已確認後，須有更高的前高、再次出現回落與整理，且距上次確認至少 20 個交易日，才記為新一輪。</li>
+          <li>U 型底要求底部前後各至少 15 個交易日，且至少 10 個收盤落在回落區間最低四分之一。杯柄另外要求右側接近前高後有短期 3%～15% 回壓、柄底位於杯身上半部，且已收復柄部跌幅至少一半。</li>
+          <li>台股以 Yahoo Finance 含息還原收盤計算，美股使用拆股還原的收盤。歷史回放逐日截斷價格，股票母體仍採本次快照的市值前 300 檔。</li>
+        </ul>
+      </details>
+    </section>
+
+    <section id="panel-prophet" class="research-panel" aria-label="先知不等式" hidden>
+      <div class="card research-card">
+        <form id="prophet-form" class="tool-form">
+          <label class="grow">股票代號或名稱<input name="symbol" id="prophet-symbol" required list="prophet-stocks" autocomplete="off"></label>
+          <datalist id="prophet-stocks"></datalist>
+          <label>回看交易日<input name="lookback" type="number" value="60" min="5" max="500" required inputmode="numeric"></label>
+          <label>持有交易日<input name="hold" type="number" value="5" min="1" max="60" required inputmode="numeric"></label>
+          <label>z 係數<input name="z" type="number" value="1.645" min="0" max="5" step="any" required inputmode="decimal"></label>
+          <label>參考買入價<input name="reference" type="number" min="0.0001" step="any" placeholder="預設最新收盤" inputmode="decimal"></label>
+          <button type="submit" class="primary">計算價位</button>
+        </form>
+        <div class="z-buttons" aria-label="z 係數預設值">
+          <button type="button" class="outline" data-z="1.28">z = 1.28</button>
+          <button type="button" class="outline" data-z="1.645">z = 1.645</button>
+          <button type="button" class="outline" data-z="2.33">z = 2.33</button>
+        </div>
+        <p id="prophet-status" class="tool-status" role="status"></p>
+      </div>
+      <div id="prophet-results" hidden></div>
+      <details class="method">
+        <summary>試算公式與價格口徑</summary>
+        <ul>
+          <li>在回看期間建立所有完整持有窗口，計算起始收盤到接下來 h 日最高收盤的正漲幅。所有窗口的正漲幅取平均後除以二，作為停利目標漲幅。</li>
+          <li>停利價＝參考買入價 ×（1＋停利目標漲幅）。停損線＝回看均價 − z × 樣本標準差 ÷ √n，以最新收盤價的尺度顯示。</li>
+          <li>比較未進位的停利與停損。停利低於停損時，依模型標示「暫不適用」。台股使用普通股報價升降單位，美股按 0.01 美元，停利向上、停損向下進位。</li>
+          <li>試算以還原收盤與重疊窗口估計，停損公式計算的是均值標準誤。交易成本、跳空與滑價另計。</li>
+        </ul>
+      </details>
+    </section>
+
+    <section id="panel-outperform" class="research-panel" aria-label="跑贏大盤" hidden>
+      <div class="highlights" id="outperform-summary" aria-label="大盤期間報酬"></div>
+      <div class="card research-card">
+        <form id="outperform-form" class="tool-form">
+          <label>比較期間<select name="days"><option value="5">5 日</option><option value="10">10 日</option><option value="20">20 日</option><option value="60" selected>60 日</option></select></label>
+          <label>持續性<select name="rule"><option value="single">選定期間跑贏</option><option value="medium">加查 20、60 日皆跑贏</option><option value="all">5、10、20、60 日皆跑贏</option></select></label>
+          <label class="grow">股票代號或名稱<input name="search" type="search" placeholder="搜尋跑贏大盤的股票"></label>
+        </form>
+        <p id="outperform-status" class="tool-status" role="status"></p>
+        <div id="outperform-table" class="table-scroll research-scroll" tabindex="0" aria-label="跑贏大盤排行，可左右捲動"></div>
+        <div id="outperform-pages" class="pagination research-pages"></div>
+      </div>
+      <details class="method">
+        <summary>比較基準與報酬口徑</summary>
+        <ul>
+          <li>以同一組市場交易日，比較個股與基準指數的期初、期末收盤。超額報酬＝個股報酬 − 指數報酬，單位為百分點。</li>
+          <li>台股個股用含息還原收盤，加權指數採價格指數。美股個股還原拆股，和那斯達克綜合指數均用不含息價格報酬。</li>
+          <li>缺少最新或比較期起點收盤的股票，該期間不納入比較。</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="section-top"><div><p id="detail-code" class="overline"></p><h2 id="detail-title"></h2></div><form method="dialog"><button class="outline">關閉</button></form></div>
+    <p id="detail-summary" class="detail-summary"></p>
+    <table class="detail-table"><thead><tr><th>均線</th><th>收盤價尺度</th><th>乖離</th></tr></thead><tbody id="detail-values"></tbody></table>
+    <p><a id="detail-link" target="_blank" rel="noopener">在 Yahoo Finance 查看個股</a></p>
+  </dialog>
+  <dialog id="structure-detail" aria-labelledby="structure-title">
+    <div class="section-top"><h2 id="structure-title"></h2><form method="dialog"><button class="outline">關閉</button></form></div>
+    <p class="detail-summary" id="structure-detail-status" role="status"></p>
+    <div id="structure-replay" hidden>
+      <div id="structure-facts" class="research-facts"></div>
+      <canvas id="structure-chart" aria-label="還原收盤走勢，標示前高、回落低點與確認日" role="img"></canvas>
+      <label class="replay-label">回放日期 <output id="replay-date"></output><input type="range" id="replay-slider" min="0" step="1"></label>
+      <div id="structure-rounds"></div>
+    </div>
+  </dialog>
+</body>
+</html>

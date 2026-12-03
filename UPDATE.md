@@ -1,0 +1,9 @@
+# 每日收盤資料更新
+
+台灣時間每日 07:30。台股及美股各用自己的交易時區判斷最近完整交易日，Yahoo Finance 日線和指數，TradingView 市值名單，台股指數缺當日資料時查臺灣證交所。資料日期和覆蓋率驗證後一起更新 RS、均線、飆股結構、先知不等式及跑贏大盤。
+
+執行環境需要 Python 3.10 以上與 Node.js 20 以上。每次以本站的 Sites get_site 取得服務存取權，將授權綁定到此站 origin，透過 stdin 傳遞。授權不得寫入檔案、指令列、排程提示或輸出。
+
+1. GET https://stock-coffee-rs-lab.seer51000.chatgpt.site/internal/updater.zip，使用 OAI-Sites-Authorization: Bearer <token>。不要跟隨轉址。解壓縮至本次執行的臨時資料夾。
+2. 在該資料夾執行 python3 scheduled_refresh.py，服務存取權透過 stdin 傳入。正式排程使用預設參數。
+3. updated 表示上傳後已讀回並驗證。unchanged 表示來源與已發布的市場日期一致。無法驗證或發布時保留上次成功的資料。短暫連線或併發衝突可用同一指令重試一次。
