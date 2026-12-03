@@ -157,3 +157,15 @@ dialog h2{margin-top:4px}
 .options-table .call-heading{background:#f5e9df;color:#7e3d30}
 .options-table .put-heading{background:#e5eee3;color:#28583e}
 .options-table tbody tr:hover th{background:#f2f5ed}
+.options-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.options-plot{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:10px 12px;min-width:0}
+.options-plot-wide{grid-column:1/-1}
+.options-plot h3{margin:2px 0 6px;font-size:1rem;color:var(--green)}
+.options-key{display:flex;flex-wrap:wrap;gap:5px 12px;margin:0 0 6px;font-size:.82rem;color:var(--muted)}
+.options-key span::before{content:"";display:inline-block;width:10px;height:3px;margin:0 5px 2px 0;background:var(--sample)}
+.plot-call{--sample:#a33d31}.plot-put{--sample:#237052}.plot-reference{--sample:#2d5883}
+.plot-pain{--sample:#89602b}.plot-prior{--sample:#76678a}.plot-band{--sample:#a4b9c5}
+.options-plot canvas{display:block;width:100%;height:216px}
+.options-plot-wide canvas{height:252px}
+.options-readout{margin:4px 0 0;min-height:1.6em;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+@media(max-width:760px){.options-charts{grid-template-columns:1fr}.options-plot canvas{height:200px}}

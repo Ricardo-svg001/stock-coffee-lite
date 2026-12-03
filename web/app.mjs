@@ -196,7 +196,7 @@ function switchTool(tool) {
   activeTool = tool;
   const [title, intro] = tool === 'options'
     ? activeMarket === 'tw'
-      ? ['臺指選擇權', '查 ToAlpha 公布的期貨推估價、支撐、壓力與最大痛苦點。']
+      ? ['臺指選擇權', '用期交所日盤資料，查期貨推估價、支撐、壓力與未平倉變化。']
       : ['S&P 500 指數選擇權', '查 SPX 與 SPXW 的履約價、成交量與未平倉量。']
     : toolInfo[tool];
   $('title').textContent = title;

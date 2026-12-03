@@ -7,7 +7,8 @@ const maximumSize = 12 * 1024 * 1024;
 const maximumCatalog = 8192;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const jsonType = 'application/json; charset=utf-8';
-const optionsFiles = ['index-options.json.gz', 'options.json.gz'];
+const currentOptions = 'index-options-taifex.json.gz';
+const optionsFiles = [currentOptions, 'index-options.json.gz', 'options.json.gz'];
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -108,7 +109,7 @@ async function dataFile(bucket, filename, revision) {
   }
   if (!active) return staticAsset('/' + filename);
   const range = Object.hasOwn(active.files, filename) ? active.files[filename] : null;
-  const options = optionsFiles.includes(filename);
+  const options = filename === currentOptions;
   if (!range && options && !revision) return staticAsset('/' + filename);
   if (!range) return json({ error: 'No such data file in this snapshot' }, 404);
   const [offset, length] = range;
@@ -140,7 +141,7 @@ export default {
         const status = await current(BUCKET);
         return json(status ? { id: status.id, asOf: status.asOf, updatedAt: status.updatedAt } : { asOf: {} });
       }
-      if (pathname === '/market.json' || optionsFiles.includes(pathname.slice(1)) || pathname.startsWith('/history/')) {
+      if (pathname === '/market.json' || pathname === '/' + currentOptions || pathname.startsWith('/history/')) {
         return await dataFile(BUCKET, pathname.slice(1), searchParams.get('v'));
       }
       return staticAsset(pathname);

@@ -4,7 +4,7 @@
 
 台股 EPS 查詢鉅亨網最近 180 天公開的 FactSet 報導，每檔採用最新一篇可解析的平均預估並記錄報導發布日。美股優先查 Nasdaq。若主要來源沒有資料，再查 Yahoo Finance。
 
-大盤選擇權頁保存近兩個月可取得的資料。台股從 ToAlpha 讀取 TXO 價位歷史與最新履約價分布。美股從 SquawkFlow 更新 SPX Gamma 價位歷史，從 Optionistics 公開頁保存最新可查的 SPX 和 SPXW 期權鏈。來源失敗時保留上次成功資料。
+大盤選擇權頁保存近兩個月可取得的資料。台股以臺灣期貨交易所的 TXO 日盤結算價和未沖銷契約量計算價位及圖表。美股從 SquawkFlow 更新 SPX Gamma 價位歷史，從 Optionistics 公開頁保存最新可查的 SPX 和 SPXW 期權鏈。來源失敗時保留上次成功資料。
 
 執行環境需要 Python 3.10 以上與 Node.js 20 以上。每次以本站的 Sites get_site 取得服務存取權，將授權綁定到此站 origin，透過 stdin 傳遞。授權不得寫入檔案、指令列、排程提示或輸出。
 

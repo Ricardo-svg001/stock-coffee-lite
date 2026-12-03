@@ -241,12 +241,34 @@
         </div>
         <p id="options-status" class="tool-status" role="status"></p>
         <p id="options-source" class="tool-status"></p>
+        <div id="options-charts" class="options-charts" hidden>
+          <section class="options-plot options-plot-wide" aria-labelledby="txo-oi-title">
+            <h3 id="txo-oi-title">各履約價未平倉</h3>
+            <p class="options-key"><span class="plot-call">買權</span><span class="plot-put">賣權</span><span class="plot-reference">期貨推估</span><span class="plot-pain">最大痛苦點</span></p>
+            <canvas id="txo-oi" role="img" aria-label="買權未平倉量在零線上方，賣權在零線下方"></canvas>
+            <p id="txo-oi-readout" class="options-readout"></p>
+          </section>
+          <section class="options-plot" aria-labelledby="txo-history-title">
+            <h3 id="txo-history-title">到期前價位變化</h3>
+            <p class="options-key"><span class="plot-reference">期貨推估</span><span class="plot-call">壓力</span><span class="plot-put">支撐</span><span class="plot-pain">最大痛苦點</span><span class="plot-band">隱含區間</span></p>
+            <canvas id="txo-history" role="img" aria-label="同一到期契約截至所選交易日的價位變化"></canvas>
+            <p id="txo-history-readout" class="options-readout"></p>
+          </section>
+          <section class="options-plot" aria-labelledby="txo-iv-title">
+            <h3 id="txo-iv-title">各履約價隱含波動率</h3>
+            <p class="options-key"><span class="plot-reference">所選交易日</span><span class="plot-prior">前一交易日</span></p>
+            <canvas id="txo-iv" role="img" aria-label="依履約價繪製的年化隱含波動率"></canvas>
+            <p id="txo-iv-readout" class="options-readout"></p>
+          </section>
+        </div>
         <div id="options-table" class="table-scroll research-scroll options-table" tabindex="0" aria-label="買權與賣權履約價表，可左右捲動"></div>
       </section>
       <details class="method">
         <summary>資料來源與欄位說明</summary>
         <ul>
-          <li>台股採用 ToAlpha 公布的日盤數據。期貨推估價與隱含區間是模型估計。較早交易日依原站公開紀錄顯示價位及區間。</li>
+          <li>台股使用期交所的 TXO 日盤結算價與未平倉量。價平配對取買賣權結算價最接近的履約價，以履約價 ＋ 買權結算價 − 賣權結算價推估期貨價。</li>
+          <li>支撐與壓力各取推估價上下 10% 內賣權或買權未平倉量最大的履約價。最大痛苦點依整個契約的未平倉量估計到期買方總給付最低的履約價。</li>
+          <li>隱含波動率依 Black-76、零利率估計。時間以交易日 18:00 至到期日 13:30 計算，曲線使用推估價下方的賣權與上方的買權。隱含區間依一期隱含波動率推估。</li>
           <li>美股期權鏈採用 Optionistics 公開的 SPX 與 SPXW 資料，顯示價平附近可查的履約價。歷史 Gamma 價位取自 <a href="https://squawkflow.com/gex" target="_blank" rel="noopener noreferrer">SquawkFlow</a> 的曝險估算，依 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> 選取日期與欄位。</li>
           <li>履約價與選擇權價格以點計。成交量和未平倉量以口計。破折號表示該欄沒有資料。</li>
         </ul>
