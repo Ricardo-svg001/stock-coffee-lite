@@ -14,7 +14,7 @@ const toolInfo = {
   prophet: ['先知不等式', '以個股歷史收盤試算短線停利價與停損線。'],
   outperform: ['跑贏大盤', '比較個股在相同交易期間的超額報酬。'],
   eps: ['EPS 預估', '市值前 300 檔依 EPS 年化成長率排序。'],
-  options: ['臺指選擇權', '依交易日與契約到期日，查近兩個月各履約價的買權與賣權行情。'],
+  options: ['大盤選擇權', '依交易日與到期契約查詢選擇權價位。'],
 };
 const toolLinks = [...document.querySelectorAll('[data-tool]')];
 let activeTool = parseTool();
@@ -194,12 +194,17 @@ function toolUrl(tool) {
 
 function switchTool(tool) {
   activeTool = tool;
-  const [title, intro] = toolInfo[tool];
+  const [title, intro] = tool === 'options'
+    ? activeMarket === 'tw'
+      ? ['臺指選擇權', '查 ToAlpha 公布的期貨推估價、支撐、壓力與最大痛苦點。']
+      : ['S&P 500 指數選擇權', '查 SPX 與 SPXW 的履約價、成交量與未平倉量。']
+    : toolInfo[tool];
   $('title').textContent = title;
   $('intro').textContent = intro;
-  $('market-nav').hidden = tool === 'options';
   $('market-data-card').hidden = tool === 'options';
-  $('market-label').textContent = tool === 'options' ? '台股衍生品' : activeMarket === 'tw' ? '台股選股' : '美股選股';
+  $('market-label').textContent = tool === 'options'
+    ? (activeMarket === 'tw' ? '台股衍生品' : '美股衍生品')
+    : (activeMarket === 'tw' ? '台股選股' : '美股選股');
   document.title = `${title}｜Stock Coffee`;
   for (const link of toolLinks) {
     const code = link.dataset.tool;
@@ -209,7 +214,7 @@ function switchTool(tool) {
     $(`panel-${code}`).hidden = code !== tool;
   }
   showResearch(tool);
-  if (tool === 'options') void showOptions();
+  if (tool === 'options') void showOptions(activeMarket);
 }
 
 for (const link of toolLinks) link.addEventListener('click', event => {

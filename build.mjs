@@ -11,7 +11,7 @@ for (const name of ['index.html', 'style.css', 'app.mjs', 'screen.mjs', 'researc
   const key = name === 'index.html' ? '/' : '/' + name;
   assets[key] = [types[name.split('.').at(-1)] + '; charset=utf-8', readFileSync('web/' + name, 'utf8')];
 }
-assets['/options.json.gz'] = ['application/gzip', readFileSync('web/options.json.gz').toString('base64'), true];
+assets['/index-options.json.gz'] = ['application/gzip', readFileSync('web/index-options.json.gz').toString('base64'), true];
 const snapshot = JSON.parse(assets['/market.json'][1]);
 for (const [code, market] of Object.entries(snapshot.markets)) {
   const file = `history/structure-${code}-${market.asOf}.json`;

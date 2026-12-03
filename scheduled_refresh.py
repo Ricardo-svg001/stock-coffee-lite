@@ -3,7 +3,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 import getpass
 import gzip
 import json
@@ -22,7 +22,7 @@ from refresh import benchmark_history
 
 ORIGIN = "https://stock-coffee-rs-lab.seer51000.chatgpt.site"
 ROOT = Path(__file__).resolve().parent
-OPTIONS_FILE = "options.json.gz"
+OPTIONS_FILE = "index-options.json.gz"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -127,33 +127,20 @@ def publish(folder, token, expected=None):
     options = folder / OPTIONS_FILE
     if options.exists() and not result.get("unchanged"):
         if call_site(token, "/" + OPTIONS_FILE, raw=True) != options.read_bytes():
-            raise RuntimeError("TXO history readback failed")
+            raise RuntimeError("Index options history readback failed")
     print(json.dumps({"result": "unchanged" if result.get("unchanged") else "updated",
                       "asOf": dates, "updatedAt": persisted["updatedAt"]}), flush=True)
 
 
-def refresh_options(folder, token, latest_market_day):
+def refresh_options(folder, token, latest_us_day):
     path = folder / OPTIONS_FILE
-    previous = None
     try:
-        previous = call_site(token, "/" + OPTIONS_FILE, raw=True)
-        if json.loads(gzip.decompress(previous))["asOf"] >= latest_market_day:
-            path.write_bytes(previous)
-            return
-    except (OSError, EOFError, ValueError, KeyError):
-        previous = None
-    try:
-        history = collect_options(date.fromisoformat(latest_market_day))
-        market = json.loads((folder / "market.json").read_bytes())["markets"]["tw"]
-        sessions = {day for day in market["historyDates"] if day >= history["start"]}
-        missing = sorted(sessions - history["days"].keys())
-        if missing:
-            raise ValueError(f"missing options sessions {', '.join(missing)}")
+        previous = json.loads(gzip.decompress(call_site(token, "/" + OPTIONS_FILE, raw=True)))
+    except (OSError, EOFError, ValueError):
+        previous = {}
+    history = collect_options(previous, latest_us_day)
+    if any(market["days"] for market in history.values()):
         write_history(path, history)
-    except (OSError, ValueError) as error:
-        print(f"TXO history retained after refresh error: {error}", flush=True)
-        if previous:
-            path.write_bytes(previous)
 
 
 def run(token):
@@ -176,7 +163,7 @@ def run(token):
              "--through-us", cutoffs["us"], "--cache", str(cache), "--output", str(output)],
             check=True,
         )
-        refresh_options(output, token, expected["tw"])
+        refresh_options(output, token, expected["us"])
         publish(output, token, expected)
 
 

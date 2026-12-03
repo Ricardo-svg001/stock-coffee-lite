@@ -27,7 +27,7 @@
       <a href="?tool=prophet" data-tool="prophet">先知不等式</a>
       <a href="?tool=outperform" data-tool="outperform">跑贏大盤</a>
       <a href="?tool=eps" data-tool="eps">EPS 預估</a>
-      <a href="?tool=options" data-tool="options">臺指選擇權</a>
+      <a href="?tool=options" data-tool="options">大盤選擇權</a>
     </nav>
     <section class="hero" aria-labelledby="title">
       <div>
@@ -224,7 +224,7 @@
         </ul>
       </details>
     </section>
-    <section id="panel-options" class="research-panel" aria-label="臺指選擇權" hidden>
+    <section id="panel-options" class="research-panel" aria-label="大盤選擇權" hidden>
       <section class="card research-card" aria-labelledby="options-title">
         <h2 id="options-title">履約價查詢</h2>
         <div id="options-controls" hidden>
@@ -235,19 +235,20 @@
               <button class="outline" id="options-next" type="button">後一交易日</button>
             </div>
             <label>契約到期日 <select id="options-expiry"></select></label>
-            <label>履約價 <input id="options-strike" type="search" inputmode="numeric" placeholder="全部履約價"></label>
+            <label id="options-strike-field">履約價 <input id="options-strike" type="search" inputmode="decimal" placeholder="全部履約價"></label>
           </div>
-          <div id="options-facts" class="research-facts" aria-label="未平倉摘要"></div>
+          <div id="options-facts" class="research-facts" aria-label="價位摘要"></div>
         </div>
         <p id="options-status" class="tool-status" role="status"></p>
+        <p id="options-source" class="tool-status"></p>
         <div id="options-table" class="table-scroll research-scroll options-table" tabindex="0" aria-label="買權與賣權履約價表，可左右捲動"></div>
       </section>
       <details class="method">
         <summary>資料來源與欄位說明</summary>
         <ul>
-          <li>資料來自臺灣期貨交易所，涵蓋臺指選擇權（TXO）近兩個月一般交易時段。下拉選單列出有資料的交易日與當日可查的契約。</li>
-          <li>履約價、收盤價與結算價以點計。成交量和未平倉量以口計。破折號表示該欄沒有資料。</li>
-          <li><a href="https://www.taifex.com.tw/cht/3/dlOptDailyMarketView" target="_blank" rel="noopener noreferrer">臺灣期貨交易所歷史行情下載</a></li>
+          <li>台股採用 ToAlpha 公布的日盤數據。期貨推估價與隱含區間是模型估計。較早交易日依原站公開紀錄顯示價位及區間。</li>
+          <li>美股期權鏈採用 Optionistics 公開的 SPX 與 SPXW 資料，顯示價平附近可查的履約價。歷史 Gamma 價位取自 <a href="https://squawkflow.com/gex" target="_blank" rel="noopener noreferrer">SquawkFlow</a> 的曝險估算，依 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> 選取日期與欄位。</li>
+          <li>履約價與選擇權價格以點計。成交量和未平倉量以口計。破折號表示該欄沒有資料。</li>
         </ul>
       </details>
     </section>

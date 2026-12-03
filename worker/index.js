@@ -7,7 +7,7 @@ const maximumSize = 12 * 1024 * 1024;
 const maximumCatalog = 8192;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const jsonType = 'application/json; charset=utf-8';
-const optionsFile = 'options.json.gz';
+const optionsFiles = ['index-options.json.gz', 'options.json.gz'];
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -29,7 +29,7 @@ function readCatalog(buffer, size) {
     for (let group = 0; group < 15; group += 1) expected.push(`history/${market}-${date}-${group}.json`);
   }
   const entries = Object.entries(files);
-  if (Object.hasOwn(files, optionsFile)) expected.push(optionsFile);
+  expected.push(...optionsFiles.filter(file => Object.hasOwn(files, file)));
   if (entries.length !== expected.length || expected.some(file => !Object.hasOwn(files, file))) {
     throw new Error('Incomplete market snapshot');
   }
@@ -108,12 +108,12 @@ async function dataFile(bucket, filename, revision) {
   }
   if (!active) return staticAsset('/' + filename);
   const range = Object.hasOwn(active.files, filename) ? active.files[filename] : null;
-  if (!range && filename === optionsFile && !revision) return staticAsset('/' + filename);
+  const options = optionsFiles.includes(filename);
+  if (!range && options && !revision) return staticAsset('/' + filename);
   if (!range) return json({ error: 'No such data file in this snapshot' }, 404);
   const [offset, length] = range;
   const stored = await bucket.get(archiveKey(active.id), { range: { offset, length } });
   if (!stored) return json({ error: 'Snapshot payload unavailable' }, 503);
-  const options = filename === optionsFile;
   return new Response(options ? stored.body : stored.body.pipeThrough(new DecompressionStream('gzip')), {
     headers: {
       'content-type': options ? 'application/gzip' : jsonType,
@@ -140,7 +140,7 @@ export default {
         const status = await current(BUCKET);
         return json(status ? { id: status.id, asOf: status.asOf, updatedAt: status.updatedAt } : { asOf: {} });
       }
-      if (pathname === '/market.json' || pathname === '/' + optionsFile || pathname.startsWith('/history/')) {
+      if (pathname === '/market.json' || optionsFiles.includes(pathname.slice(1)) || pathname.startsWith('/history/')) {
         return await dataFile(BUCKET, pathname.slice(1), searchParams.get('v'));
       }
       return staticAsset(pathname);
