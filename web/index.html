@@ -26,6 +26,7 @@
       <a href="?tool=structure" data-tool="structure">飆股結構</a>
       <a href="?tool=prophet" data-tool="prophet">先知不等式</a>
       <a href="?tool=outperform" data-tool="outperform">跑贏大盤</a>
+      <a href="?tool=operations" data-tool="operations">操作價位</a>
     </nav>
     <section class="hero" aria-labelledby="title">
       <div>
@@ -192,6 +193,27 @@
           <li>以同一組市場交易日，比較個股與基準指數的期初、期末收盤。超額報酬＝個股報酬 − 指數報酬，單位為百分點。</li>
           <li>台股個股用含息還原收盤，加權指數採價格指數。美股個股還原拆股，和那斯達克綜合指數均用不含息價格報酬。</li>
           <li>缺少最新或比較期起點收盤的股票，該期間不納入比較。</li>
+        </ul>
+      </details>
+    </section>
+    <section id="panel-operations" class="research-panel" aria-label="每日操作價位" hidden>
+      <p id="operations-status" class="tool-status" role="status"></p>
+      <div class="operations-grid">
+        <section class="card operation-card" aria-labelledby="operations-rs-title">
+          <h2 id="operations-rs-title">20 日 RS 前五名</h2>
+          <div id="operations-rs" class="table-scroll" tabindex="0" aria-labelledby="operations-rs-title"></div>
+        </section>
+        <section class="card operation-card" aria-labelledby="operations-outperform-title">
+          <h2 id="operations-outperform-title">10 日跑贏大盤前五名</h2>
+          <div id="operations-outperform" class="table-scroll" tabindex="0" aria-labelledby="operations-outperform-title"></div>
+        </section>
+      </div>
+      <details class="method" open>
+        <summary>試算方式</summary>
+        <ul>
+          <li>每日使用最新已成功更新的收盤資料。入場用最新收盤價做參考，停利與停損沿用先知不等式，回看 60 個交易日、預計持有 5 日、z＝1.645。</li>
+          <li>兩榜都入選的股票保留各自名次，使用同一組試算價。10 日榜依超額報酬排序，只顯示跑贏大盤的股票。</li>
+          <li>停損須低於買入參考價，停利須高於買入參考價。價位順序不成立時，頁面會標示「暫不適用」。</li>
         </ul>
       </details>
     </section>
