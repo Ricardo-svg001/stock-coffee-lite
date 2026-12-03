@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import html
 import json
 import math
@@ -11,8 +11,9 @@ import re
 from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 
 def number(value):
@@ -79,31 +80,6 @@ def rows_of(table):
         ]
 
 
-def taiwan_estimates(page, source):
-    forecasts = []
-    for table in re.findall(r"<table\b[^>]*>.*?</table>", page, re.S | re.I):
-        rows = list(rows_of(table))
-        if not rows:
-            continue
-        header = rows[0]
-        if source == "ToAlpha" and header[:2] == ["年度", "預估 EPS"] and "最高 / 最低" in header:
-            for row in rows[1:]:
-                if len(row) >= 2 and re.fullmatch(r"20\d{2}E", row[0]):
-                    forecasts.append((int(row[0][:4]), number(row[1]), None, None))
-            break
-        if source == "前進智能投顧" and header[0].startswith("新台幣") and any(
-            re.fullmatch(r"20\d{2} \([EF]\)", item) for item in header
-        ):
-            for row in rows[1:]:
-                if row and re.fullmatch(r"每股盈餘[（(]元[）)](?:[－-]稀釋)?", row[0]):
-                    for label, value in zip(header[1:], row[1:]):
-                        if re.fullmatch(r"20\d{2} \([EF]\)", label):
-                            forecasts.append((int(label[:4]), number(value), None, None))
-                    break
-            break
-    return catalog(forecasts)
-
-
 def catalog(items):
     return {str(year): dict(eps=eps, analysts=count, fiscalEnd=end)
             for year, eps, count, end in items if eps is not None}
@@ -120,30 +96,93 @@ def forecast_date(value):
     return None
 
 
-def toalpha_forecast_date(page, years):
-    # This date belongs to the annual consensus chart, separate from the quote header.
-    match = re.search(r"未來年度為分析師共識預估\s*[（(]\s*(20\d{2}-\d{2}-\d{2})\s*[）)]", page)
-    if not match or not years:
-        return None
-    table = re.search(r"<table\b[^>]*>.*?</table>", page[match.end():], re.S | re.I)
-    if not table or "</section>" in page[match.end():match.end() + table.start()]:
-        return None
-    rows = list(rows_of(table[0]))
-    if not rows or rows[0][:2] != ["年度", "EPS(元)"]:
-        return None
-    estimates = {row[0][:4]: number(row[1]) for row in rows[1:]
-                 if len(row) >= 2 and re.fullmatch(r"20\d{2}\s+預估", row[0])}
-    if all(estimates.get(year) == entry["eps"] for year, entry in years.items()):
-        return forecast_date(match[1])
-    return None
+def factset_estimates(article, first_year):
+    body = html.unescape(article.get("content") or "")
+    section = re.search(r"市場預估\s*EPS\s*(?:</[a-z][a-z0-9]*>\s*)+(<table\b[^>]*>.*?</table>)", body, re.S | re.I)
+    if not section:
+        return {}
+    rows = list(rows_of(section[1]))
+    if not rows or not rows[0] or rows[0][0] != "預估值":
+        return {}
+    means = next((row[1:] for row in rows[1:] if row and row[0] == "平均值"), [])
+    analyst = re.search(r"共\s*(\d+)\s*位分析師[^。]*?做出\s*(20\d{2})\s*年\s*EPS預估", body, re.I)
+    items = []
+    for label, value in zip(rows[0][1:], means):
+        year = re.fullmatch(r"(20\d{2})\s*年(?:\s*[（(]前值[）)])?", label)
+        if year and int(year[1]) >= first_year:
+            # The number in parentheses is the previous consensus.
+            eps = number(re.split(r"[（(]", value, maxsplit=1)[0].strip())
+            count = int(analyst[1]) if analyst and analyst[2] == year[1] else None
+            items.append((int(year[1]), eps, count, None))
+    return catalog(items)
 
 
-def load_toalpha_forecast_date(symbol, years):
-    try:
-        return toalpha_forecast_date(get(f"https://toalpha.tw/stock/{symbol}/eps"), years)
-    except (OSError, UnicodeError) as error:
-        print(f"EPS {symbol} ToAlpha forecast date: {error}", flush=True)
+def factset_archive(symbols, first_year, now):
+    endpoint = "https://api.cnyes.com/media/api/v1/newslist/category/tw_forecast"
+    end = int(now.timestamp())
+    month = int(timedelta(days=30).total_seconds())
+    start = end - month * 6
+    taipei = ZoneInfo("Asia/Taipei")
+    found = {}
+
+    def archive_page(lower, upper, page):
+        params = urlencode(dict(startAt=lower, endAt=upper, limit=30, page=page))
+        for attempt in range(2):
+            try:
+                listing = json.loads(get(f"{endpoint}?{params}"))["items"]
+                return listing["data"], int(listing["last_page"])
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                if attempt:
+                    print(f"EPS FactSet archive {datetime.fromtimestamp(upper, taipei).date()} page {page}: {error}",
+                          flush=True)
         return None
+
+    def collect(articles):
+        for article in articles:
+            match = re.search(r"FactSet\s*最新調查[:：].*?[（(](\d{4,5})-TW[）)]\s*EPS\s*預估",
+                              article.get("title") or "", re.I)
+            if not match or match[1] not in symbols:
+                continue
+            symbol = match[1]
+            published = article.get("publishAt")
+            article_id = article.get("newsId")
+            if not isinstance(article_id, int) or not isinstance(published, int) or not start <= published <= end:
+                continue
+            if symbol in found and found[symbol][0] >= (published, article_id):
+                continue
+            years = factset_estimates(article, first_year)
+            if years:
+                day = datetime.fromtimestamp(published, taipei).date().isoformat()
+                found[symbol] = ((published, article_id), dict(
+                    source="FactSet（鉅亨網）", url=f"https://news.cnyes.com/news/id/{article_id}",
+                    currency="TWD", sourceAsOf=day, sourceDateKind="publication", years=years))
+
+    missed = 0
+    searched = 0
+    # The feed truncates broad date ranges. Use its 30-day windows.
+    bounds = [(lower, lower + month) for lower in range(start, end, month)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        first_pages = {pool.submit(archive_page, lower, upper, 1): (lower, upper) for lower, upper in bounds}
+        extra_pages = []
+        for task in as_completed(first_pages):
+            searched += 1
+            listing = task.result()
+            if listing is None:
+                missed += 1
+                continue
+            articles, last_page = listing
+            collect(articles)
+            lower, upper = first_pages[task]
+            extra_pages.extend(pool.submit(archive_page, lower, upper, page) for page in range(2, last_page + 1))
+        for task in as_completed(extra_pages):
+            searched += 1
+            listing = task.result()
+            if listing is None:
+                missed += 1
+            else:
+                collect(listing[0])
+    print(f"EPS TW FactSet: {len(found)}/{len(symbols)} with estimates, {missed} failed of {searched} pages", flush=True)
+    return {symbol: record for symbol, (_, record) in found.items()}, missed == 0
 
 
 def nasdaq_estimates(page, symbol):
@@ -186,7 +225,6 @@ def fetch_one(code, row, first_year):
     yahoo = quote(row["yahoo"], safe="")
     yahoo_url = f"https://finance.yahoo.com/quote/{yahoo}/analysis/"
     currency = "TWD" if code == "tw" else "USD"
-    candidates = []
     failures = 0
 
     def consider(source, url, transform, link=None):
@@ -205,28 +243,18 @@ def fetch_one(code, row, first_year):
                 annual = json.loads(page)["data"]["yearlyForecast"]
                 if source_date := forecast_date(annual.get("asOf")):
                     record["sourceAsOf"] = source_date
-            candidates.append((len(years), record))
+            return record
+        return None
 
+    record = None
     if code == "us":
         ticker = quote(symbol.replace(".", "-"), safe="")
-        consider("Nasdaq", f"https://api.nasdaq.com/api/analyst/{ticker}/earnings-forecast",
-                 lambda page: nasdaq_estimates(page, ticker),
-                 f"https://www.nasdaq.com/market-activity/stocks/{ticker.lower()}/earnings")
-    else:
-        consider("ToAlpha", f"https://toalpha.tw/stock/{symbol}/estimates",
-                 lambda page: taiwan_estimates(page, "ToAlpha"))
-        if not candidates or candidates[0][0] < 3:
-            consider("前進智能投顧", f"https://ifa.ai/research/{symbol}tt/",
-                     lambda page: taiwan_estimates(page, "前進智能投顧"))
-    if not candidates:
-        consider("Yahoo Finance", yahoo_url, lambda page: yahoo_estimates(page, currency))
-    if not candidates:
-        return {"state": "unavailable" if failures else "missing"}
-    record = max(candidates, key=lambda pair: pair[0])[1]
-    if record["source"] == "ToAlpha":
-        if source_date := load_toalpha_forecast_date(symbol, record["years"]):
-            record["sourceAsOf"] = source_date
-    return record
+        record = consider("Nasdaq", f"https://api.nasdaq.com/api/analyst/{ticker}/earnings-forecast",
+                          lambda page: nasdaq_estimates(page, ticker),
+                          f"https://www.nasdaq.com/market-activity/stocks/{ticker.lower()}/earnings")
+    if not record:
+        record = consider("Yahoo Finance", yahoo_url, lambda page: yahoo_estimates(page, currency))
+    return record or {"state": "unavailable" if failures else "missing"}
 
 
 def write_json(path, data):
@@ -238,11 +266,16 @@ def write_json(path, data):
 def _market_estimates(code, market, stamp):
     rows = {row["symbol"]: row for row in market["rows"]}
     year = int(market["asOf"][:4])
-    result = {}
+    result, archive_complete = ({}, True)
+    if code == "tw":
+        result, archive_complete = factset_archive(rows.keys(), year, datetime.fromisoformat(stamp))
     with ThreadPoolExecutor(max_workers=8) as pool:
-        jobs = {pool.submit(fetch_one, code, row, year): symbol for symbol, row in rows.items()}
-        for index, job in enumerate(as_completed(jobs), start=1):
-            result[jobs[job]] = job.result()
+        jobs = {pool.submit(fetch_one, code, row, year): symbol for symbol, row in rows.items() if symbol not in result}
+        for index, job in enumerate(as_completed(jobs), start=len(result) + 1):
+            record = job.result()
+            if not archive_complete and record.get("state") == "missing":
+                record = {"state": "unavailable"}
+            result[jobs[job]] = record
             if index % 50 == 0 or index == len(rows):
                 covered = sum("years" in entry for entry in result.values())
                 print(f"EPS {code.upper()}: {index}/{len(rows)} checked, {covered} with estimates", flush=True)

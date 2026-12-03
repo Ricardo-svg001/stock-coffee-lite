@@ -157,13 +157,27 @@ function renderOutperform() {
 }
 
 let bootstrapForecasts;
+const epsSources = {
+  tw: new Set(['FactSet（鉅亨網）', 'Yahoo Finance']),
+  us: new Set(['Nasdaq', 'Yahoo Finance']),
+};
+
+function acceptedForecast(forecast, code) {
+  if (!forecast?.bySymbol) return null;
+  const sources = epsSources[code];
+  const entries = Object.entries(forecast.bySymbol);
+  const accepted = entries.filter(([, record]) => sources.has(record?.source) ||
+    (!record?.source && ['missing', 'unavailable'].includes(record?.state)));
+  return accepted.length === entries.length ? forecast : { ...forecast, bySymbol: Object.fromEntries(accepted) };
+}
+
 function coversMarket(forecast, market) {
   return forecast?.asOf === market.asOf && forecast.bySymbol &&
     market.rows.every(row => Object.hasOwn(forecast.bySymbol, row.symbol));
 }
 
 async function forecastsFor(market, code) {
-  const embedded = market.epsForecast;
+  const embedded = acceptedForecast(market.epsForecast, code);
   const embeddedCoversMarket = coversMarket(embedded, market);
   bootstrapForecasts ??= fetch('./eps.json').then(response => {
     if (!response.ok) throw new Error('EPS 資料載入失敗');
@@ -172,7 +186,7 @@ async function forecastsFor(market, code) {
     bootstrapForecasts = undefined;
     return null;
   });
-  const initial = (await bootstrapForecasts)?.[code];
+  const initial = acceptedForecast((await bootstrapForecasts)?.[code], code);
   if (embeddedCoversMarket && Date.parse(embedded.fetchedAt) > Date.parse(initial?.fetchedAt)) return embedded;
   if (coversMarket(initial, market)) return initial;
   return embedded?.asOf === market.asOf ? embedded : null;
@@ -215,8 +229,9 @@ function forecastSource(record) {
     source.rel = 'noopener noreferrer';
   }
   const label = element('div', undefined, 'eps-source-info');
+  const prefix = record.sourceDateKind === 'publication' ? '發布日 ' : '';
   const date = record.sourceAsOf
-    ? element('time', record.sourceAsOf, 'eps-meta')
+    ? element('time', prefix + record.sourceAsOf, 'eps-meta')
     : element('span', '來源日期未確認', 'eps-meta');
   if (record.sourceAsOf) date.dateTime = record.sourceAsOf;
   label.append(source, date);
