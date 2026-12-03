@@ -147,3 +147,13 @@ dialog h2{margin-top:4px}
 .eps-company,.eps-meta,.eps-source{font-size:.8rem}
 .eps-company,.eps-meta{color:var(--muted)}
 @media(max-width:700px){.tool-nav{flex-wrap:wrap}.tool-nav a{flex:1 0 calc(33% - 4px)}.eps-card th,.eps-card td{padding-inline:8px}.eps-card th:first-child,.eps-card td:first-child{padding-left:10px}}
+.options-form{margin-top:14px}
+.options-form label{font-size:.875rem}
+.options-form input[type=search]{width:140px}
+.options-day-step{display:flex;gap:6px}
+.options-table th[colspan]{text-align:center}
+.options-table th[scope=row]{background:var(--paper);font-size:.89rem}
+.options-table thead tr:nth-child(2)>th:first-child{position:static;border-right:0;text-align:right}
+.options-table .call-heading{background:#f5e9df;color:#7e3d30}
+.options-table .put-heading{background:#e5eee3;color:#28583e}
+.options-table tbody tr:hover th{background:#f2f5ed}

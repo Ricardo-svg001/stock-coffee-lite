@@ -4,6 +4,8 @@
 
 台股 EPS 查詢鉅亨網最近 180 天公開的 FactSet 報導，每檔採用最新一篇可解析的平均預估並記錄報導發布日。美股優先查 Nasdaq。若主要來源沒有資料，再查 Yahoo Finance。
 
+臺指選擇權頁以期交所的 TXO 日盤行情更新近兩個月各交易日及到期契約。選擇權行情暫時不完整時，保留上一次可用的選擇權資料，繼續發布股票行情。
+
 執行環境需要 Python 3.10 以上與 Node.js 20 以上。每次以本站的 Sites get_site 取得服務存取權，將授權綁定到此站 origin，透過 stdin 傳遞。授權不得寫入檔案、指令列、排程提示或輸出。
 
 1. GET https://stock-coffee-rs-lab.seer51000.chatgpt.site/internal/updater.zip，使用 OAI-Sites-Authorization: Bearer <token>。不要跟隨轉址。解壓縮至本次執行的臨時資料夾。
