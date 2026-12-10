@@ -12,7 +12,7 @@ import subprocess
 import time
 import tempfile
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -21,6 +21,7 @@ from collect_eps import update_estimates
 PERIODS = (20, 60, 120, 250)
 OUTPERFORM_PERIODS = (5, 10, 20, 60)
 HISTORY_GROUP_SIZE = 20
+CANDLE_SESSIONS = 252
 MARKETS = {
     "tw": ("taiwan", ["TWSE", "TPEX"], "^TWII", "加權指數", "Asia/Taipei", (5, 10, 20, 60, 120, 240)),
     "us": ("america", ["NYSE", "NASDAQ", "AMEX"], "^IXIC", "那斯達克綜合指數", "America/New_York", (10, 20, 50, 100, 150, 200)),
@@ -88,12 +89,12 @@ def valid_price(price):
     return isinstance(price, (int, float)) and math.isfinite(price) and price > 0
 
 
-def get_history(symbol, zone, cutoff, host_index, cache):
+def get_history(symbol, zone, cutoff, host_index, cache, *, days=1845):
     destination = cache / f"{symbol}.json"
     if destination.exists():
         return json.loads(destination.read_text())
     end = date.fromisoformat(cutoff) + timedelta(days=1)
-    start = end - timedelta(days=1845)
+    start = end - timedelta(days=days)
     period1 = int(datetime.combine(start, datetime.min.time(), zone).timestamp())
     period2 = int(datetime.combine(end, datetime.min.time(), zone).timestamp())
     for attempt in range(4):
@@ -102,15 +103,23 @@ def get_history(symbol, zone, cutoff, host_index, cache):
             result = request_json(f"https://{host}/v8/finance/chart/{quote(symbol, safe='')}?period1={period1}&period2={period2}&interval=1d")
             result = result["chart"]["result"][0]
             indicators = result["indicators"]
-            prices = indicators["quote"][0]["close"]
+            quote_data = indicators["quote"][0]
+            prices = quote_data["close"]
             adjusted = indicators.get("adjclose", [{"adjclose": prices}])[0]["adjclose"]
             if "adjclose" not in indicators and not symbol.startswith("^"):
                 raise ValueError("missing adjusted closes")
             by_day = {}
-            for stamp, close, adj_close in zip(result["timestamp"], prices, adjusted, strict=True):
+            empty = [None] * len(prices)
+            columns = (quote_data.get(field, empty) for field in ("open", "high", "low", "volume"))
+            for stamp, close, adj_close, opening, high, low, volume in zip(
+                result["timestamp"], prices, adjusted, *columns, strict=True
+            ):
                 day = datetime.fromtimestamp(stamp, zone).date().isoformat()
                 if day <= cutoff and valid_price(close) and valid_price(adj_close):
                     by_day[day] = [close, adj_close]
+                    if all(map(valid_price, (opening, high, low))) and low <= min(opening, close) <= max(opening, close) <= high:
+                        volume = volume if type(volume) is int and volume >= 0 else None
+                        by_day[day].extend((opening, high, low, volume))
             if by_day:
                 destination.write_text(json.dumps(by_day, separators=(",", ":")))
             return by_day
@@ -143,7 +152,7 @@ def metrics(prices, sessions, moving_averages):
     end = sessions[-1]
     if end not in prices:
         return dict(close=None, returns={}, rs={}, ma={}, distance={})
-    close, adjusted_close = prices[end]
+    close, adjusted_close = prices[end][:2]
     returns = {
         str(period): 100 * (adjusted_close / prices[sessions[-period - 1]][1] - 1)
         for period in PERIODS if len(sessions) > period and sessions[-period - 1] in prices
@@ -177,6 +186,59 @@ def pack_history(prices, days, market):
     split_only = [round(point[0], 6) if point else None for point in points] if market == "us" else None
     adjusted = [round(point[1], 6) if point else None for point in points]
     return [start, adjusted, split_only] if split_only is not None else [start, adjusted]
+
+
+def pack_candles(prices, dates):
+    candles = []
+    for index, day in enumerate(dates):
+        point = prices.get(day)
+        if point and len(point) == 6:
+            close, _, opening, high, low, volume = point
+            candles.append([index, *[round(value, 6) for value in (opening, high, low, close)], volume])
+    return candles
+
+
+def emerging_candles(symbol, dates, zone):
+    endpoint = "https://ws.api.cnyes.com/ws/api/v1/charting/history?"
+    newest = date.fromisoformat(dates[-1]) + timedelta(days=1)
+    oldest = date.fromisoformat(dates[0])
+    first = int(datetime.combine(oldest, datetime.min.time(), zone).timestamp())
+    last = int(datetime.combine(newest, datetime.min.time(), zone).timestamp())
+    params = {"resolution": "D", "symbol": f"TWG:{symbol}:STOCK", "from": last, "to": first, "quote": 1}
+    try:
+        history = request_json(endpoint + urlencode(params))["data"]
+        columns = [history[key] for key in ("t", "o", "h", "l", "c", "v")]
+        points = {datetime.fromtimestamp(stamp, zone).date().isoformat(): (opening, high, low, close, volume)
+                  for stamp, opening, high, low, close, volume in zip(*columns, strict=True)}
+    except (OSError, ValueError, KeyError, TypeError) as err:
+        print(f"Candlestick fallback unavailable for {symbol}: {err}", flush=True)
+        return []
+
+    # Check the completed session's volume and range before using a chart bar.
+    verified = {}
+    official = "https://www.tpex.org.tw/www/zh-tw/emerging/historical?"
+    for month in sorted({day[:7] for day in dates if day in points}):
+        params = {"type": "Monthly", "date": month.replace("-", "/") + "/01", "code": symbol}
+        try:
+            report = request_json(official + urlencode(params))
+            for day, volume, _, high, low, *_ in report["tables"][0]["data"]:
+                year, month, day = day.split("/")
+                verified[f"{int(year) + 1911}-{month}-{day}"] = (
+                    float(high.replace(",", "")), float(low.replace(",", "")), int(volume.replace(",", "")))
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as err:
+            print(f"Candlestick cross-check unavailable for {symbol}: {err}", flush=True)
+
+    prices = {}
+    for day, point in points.items():
+        opening, high, low, close, volume = point
+        if all(map(valid_price, point)) and verified.get(day) == (high, low, volume):
+            if low <= min(opening, close) <= max(opening, close) <= high:
+                prices[day] = [close, close, opening, high, low, int(volume)]
+    return pack_candles(prices, dates)
+
+
+def candle_filename(market, day, group):
+    return f"candles-{market}-{day}-{group}.json"
 
 
 def write_json(path, data):
@@ -226,6 +288,9 @@ def build_market(market, cutoff, cache, pool, names, output):
     }
     rows = []
     groups = {}
+    candle_groups = {}
+    candle_sources = {}
+    candle_dates = history_dates[-CANDLE_SESSIONS:]
     for job in as_completed(jobs):
         row = jobs[job]
         if market == "tw":
@@ -233,6 +298,12 @@ def build_market(market, cutoff, cache, pool, names, output):
         prices = job.result()
         group = (row["capRank"] - 1) // HISTORY_GROUP_SIZE
         groups.setdefault(group, {})[row["symbol"]] = pack_history(prices, history_dates, market)
+        candles = pack_candles(prices, candle_dates)
+        if row["exchange"] == "TPEX" and not candles:
+            candles = emerging_candles(row["symbol"], candle_dates, zone)
+            if candles:
+                candle_sources.setdefault(group, {})[row["symbol"]] = "鉅亨網／櫃買中心"
+        candle_groups.setdefault(group, {})[row["symbol"]] = candles
         rows.append({**row, **metrics(prices, sessions, averages), "historyGroup": group,
                      "outperform": outperform_returns(prices, sessions, 1 if market == "tw" else 0)})
         if len(rows) % 50 == 0:
@@ -248,6 +319,9 @@ def build_market(market, cutoff, cache, pool, names, output):
     for group, series in groups.items():
         name = f"{market}-{sessions[-1]}-{group}.json"
         write_json(output / name, {"asOf": sessions[-1], "series": series})
+        write_json(output / candle_filename(market, sessions[-1], group),
+                   {"asOf": sessions[-1], "dates": candle_dates, "series": candle_groups[group],
+                    "sources": candle_sources.get(group, {})})
     return dict(asOf=sessions[-1], benchmark=benchmark_name,
                 historyDates=history_dates, outperform=outperform_returns(baseline, sessions, 0),
                 benchmarkReturns=metrics(baseline, sessions, ())["returns"],

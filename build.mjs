@@ -1,17 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const folder = resolve('dist/server');
 mkdirSync(folder, { recursive: true });
 copyFileSync('worker/index.js', folder + '/index.js');
 const assets = {};
-for (const name of ['index.html', 'style.css', 'app.mjs', 'screen.mjs', 'research.mjs', 'tools.mjs', 'options.mjs', 'options-charts.mjs', 'ui.mjs', 'market.json', 'eps.json']) {
+for (const name of ['index.html', 'style.css', 'app.mjs', 'screen.mjs', 'research.mjs', 'tools.mjs', 'options.mjs', 'options-charts.mjs', 'candles.mjs', 'ui.mjs', 'market.json', 'eps.json']) {
   const types = { html: 'text/html', css: 'text/css', mjs: 'application/javascript', json: 'application/json' };
   const key = name === 'index.html' ? '/' : '/' + name;
   assets[key] = [types[name.split('.').at(-1)] + '; charset=utf-8', readFileSync('web/' + name, 'utf8')];
 }
 assets['/index-options-taifex.json.gz'] = ['application/gzip', readFileSync('web/index-options-taifex.json.gz').toString('base64'), true];
+const candleSeeds = existsSync('web/candles') ? readdirSync('web/candles').sort() : [];
+for (const file of candleSeeds) {
+  assets['/history/' + file] = ['application/gzip', readFileSync('web/candles/' + file).toString('base64'), true];
+}
 const snapshot = JSON.parse(assets['/market.json'][1]);
 for (const [code, market] of Object.entries(snapshot.markets)) {
   const file = `history/structure-${code}-${market.asOf}.json`;

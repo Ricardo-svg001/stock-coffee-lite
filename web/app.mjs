@@ -186,6 +186,7 @@ function parseTool() {
 
 function toolUrl(tool) {
   const url = new URL(location.href);
+  url.hash = '';
   url.searchParams.set('market', activeMarket);
   if (tool === 'rs') url.searchParams.delete('tool');
   else url.searchParams.set('tool', tool);
@@ -227,8 +228,10 @@ for (const link of toolLinks) link.addEventListener('click', event => {
 addEventListener('popstate', () => {
   const market = new URLSearchParams(location.search).get('market') === 'us' ? 'us' : 'tw';
   if (!markets) return;
-  if (market === activeMarket) switchTool(parseTool());
-  else {
+  if (market === activeMarket) {
+    const tool = parseTool();
+    if (tool !== activeTool) switchTool(tool);
+  } else {
     activeMarket = market;
     activeTool = parseTool();
     page = 1;
@@ -247,6 +250,7 @@ for (const button of marketButtons) button.addEventListener('click', () => {
   page = 1;
   $('search').value = '';
   const url = new URL(location.href);
+  url.hash = '';
   url.searchParams.set('market', activeMarket);
   history.replaceState(null, '', url);
   mountMarket();

@@ -1,3 +1,4 @@
+import { candleLink, showEpsCandle } from './candles.mjs';
 import { $, amount, element, formatPrice, sign } from './ui.mjs';
 import {
   OUTPERFORM_DAYS, STAGES, STRUCTURE_MONTHS, outperformRows, prophet, rankEps,
@@ -196,8 +197,11 @@ function epsStock({ row, rank }) {
   const label = element('div', undefined, 'eps-stock');
   const name = element('span', row.name, 'eps-company');
   name.title = row.name;
-  label.append(element('strong', rank ? `${rank}. ${row.symbol}` : row.symbol), name,
-    element('span', `市值第 ${row.capRank}`, 'eps-meta'));
+  const link = element('a', undefined, 'eps-candle-link');
+  link.href = candleLink(row.symbol);
+  link.setAttribute('aria-label', `查看 ${row.symbol} ${row.name} 的 K 線與成交量`);
+  link.append(element('strong', rank ? `${rank}. ${row.symbol}` : row.symbol), element('span', 'K 線'));
+  label.append(link, name, element('span', `市值第 ${row.capRank}`, 'eps-meta'));
   return label;
 }
 
@@ -537,7 +541,15 @@ export function showResearch(tool) {
   }
   if (tool === 'outperform') renderOutperform();
   if (tool === 'eps') void renderEps();
+  syncCandle();
 }
+
+function syncCandle() {
+  const current = toolName === 'eps' ? context : undefined;
+  void showEpsCandle(current?.code, current?.market, getFile);
+}
+
+addEventListener('hashchange', syncCandle);
 
 epsSearch.addEventListener('input', () => {
   pages.eps = 1;

@@ -169,3 +169,26 @@ dialog h2{margin-top:4px}
 .options-plot-wide canvas{height:252px}
 .options-readout{margin:4px 0 0;min-height:1.6em;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
 @media(max-width:760px){.options-charts{grid-template-columns:1fr}.options-plot canvas{height:200px}}
+
+.eps-candle-link{display:inline-flex;align-items:center;gap:6px;justify-self:start;white-space:nowrap;text-underline-offset:3px}
+.eps-candle-link span{font-size:.82rem;color:var(--muted)}
+#candle-detail{width:min(850px,calc(100% - 28px))}
+#candle-detail h2{font-size:clamp(1.2rem,4vw,1.6rem);margin:4px 0 0}
+#candle-detail .section-top{align-items:flex-start;gap:8px}
+#candle-detail form{flex-shrink:0}
+#candle-status{margin:8px 0 14px}
+.candle-toolbar,.candle-range,.candle-legend{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.candle-toolbar{justify-content:space-between}
+.candle-range button{min-height:40px;padding:6px 10px;font-size:.88rem}
+.candle-range button[aria-pressed=true]{background:#254d3c;color:#fff;border-color:#254d3c}
+.candle-legend{font-size:.86rem;color:var(--muted)}
+.candle-legend span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:2px;background:var(--swatch)}
+.candle-readout{margin:12px 0 8px;display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;font-size:.86rem;font-variant-numeric:tabular-nums}
+.candle-readout time{font-weight:700}
+.candle-readout dl,.candle-readout dl div{display:flex;align-items:baseline;gap:4px;margin:0}
+.candle-readout dl{flex-wrap:wrap;gap:3px 10px}
+.candle-readout dt{color:var(--muted)}
+.candle-readout dd{margin:0;font-weight:650}
+#candle-chart{display:block;width:100%;height:clamp(245px,50vh,390px);background:#f9f7ef;border:1px solid var(--line);border-radius:8px;touch-action:pan-y;cursor:crosshair}
+#candle-chart:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media(max-width:530px){#candle-detail{padding:12px}#candle-status{font-size:.85rem}.candle-toolbar{gap:7px}.candle-range{gap:4px}.candle-range button{padding-inline:8px}}
