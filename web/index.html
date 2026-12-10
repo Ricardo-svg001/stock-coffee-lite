@@ -282,6 +282,35 @@
     <table class="detail-table"><thead><tr><th>均線</th><th>收盤價尺度</th><th>乖離</th></tr></thead><tbody id="detail-values"></tbody></table>
     <p><a id="detail-link" target="_blank" rel="noopener">在 Yahoo Finance 查看個股</a></p>
   </dialog>
+  <dialog id="candle-detail" aria-labelledby="candle-title">
+    <div class="section-top">
+      <div><p class="overline">個股日 K 線</p><h2 id="candle-title"></h2></div>
+      <form method="dialog"><button class="outline" autofocus>關閉</button></form>
+    </div>
+    <p class="detail-summary" id="candle-status" role="status"></p>
+    <div id="candle-content" hidden>
+      <div class="candle-toolbar">
+        <div class="candle-range" role="group" aria-label="K 線期間">
+          <button type="button" class="outline" data-candle-days="22">1 個月</button>
+          <button type="button" class="outline" data-candle-days="66">3 個月</button>
+          <button type="button" class="outline" data-candle-days="132">6 個月</button>
+          <button type="button" class="outline" data-candle-days="252">1 年</button>
+        </div>
+        <div class="candle-legend"><span id="candle-up">收高於開</span><span id="candle-down">收低於開</span></div>
+      </div>
+      <div class="candle-readout" id="candle-readout">
+        <time id="candle-day"></time>
+        <dl>
+          <div><dt>開</dt><dd id="candle-open"></dd></div>
+          <div><dt>高</dt><dd id="candle-high"></dd></div>
+          <div><dt>低</dt><dd id="candle-low"></dd></div>
+          <div><dt>收</dt><dd id="candle-close"></dd></div>
+          <div><dt>成交量</dt><dd id="candle-volume"></dd></div>
+        </dl>
+      </div>
+      <canvas id="candle-chart" role="img" tabindex="0" aria-label="個股日 K 線與下方成交量。可用左右方向鍵逐日查看。" aria-describedby="candle-readout"></canvas>
+    </div>
+  </dialog>
   <dialog id="structure-detail" aria-labelledby="structure-title">
     <div class="section-top"><h2 id="structure-title"></h2><form method="dialog"><button class="outline">關閉</button></form></div>
     <p class="detail-summary" id="structure-detail-status" role="status"></p>

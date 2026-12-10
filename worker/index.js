@@ -9,6 +9,7 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const jsonType = 'application/json; charset=utf-8';
 const currentOptions = 'index-options-taifex.json.gz';
 const optionsFiles = [currentOptions, 'index-options.json.gz', 'options.json.gz'];
+const isCandleFile = /^history\/candles-(?:tw|us)-\d{4}-\d{2}-\d{2}-(?:[0-9]|1[0-4])\.json$/;
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -24,11 +25,16 @@ function readCatalog(buffer, size) {
   const { asOf, files } = JSON.parse(new TextDecoder().decode(buffer.slice(4, offset)));
   if (!validDay(asOf?.tw) || !validDay(asOf?.us) || !files) throw new Error('Invalid market dates or catalog');
   const expected = ['market.json'];
+  const candles = [];
   for (const market of ['tw', 'us']) {
     const date = asOf[market];
     expected.push(`history/structure-${market}-${date}.json`);
-    for (let group = 0; group < 15; group += 1) expected.push(`history/${market}-${date}-${group}.json`);
+    for (let group = 0; group < 15; group += 1) {
+      expected.push(`history/${market}-${date}-${group}.json`);
+      candles.push(`history/candles-${market}-${date}-${group}.json`);
+    }
   }
+  if (candles.some(file => Object.hasOwn(files, file))) expected.push(...candles);
   const entries = Object.entries(files);
   expected.push(...optionsFiles.filter(file => Object.hasOwn(files, file)));
   if (entries.length !== expected.length || expected.some(file => !Object.hasOwn(files, file))) {
@@ -107,10 +113,12 @@ async function dataFile(bucket, filename, revision) {
     if (!header) return json({ error: 'This snapshot expired' }, 404);
     active = { ...readCatalog(await header.arrayBuffer(), header.size), id: revision };
   }
-  if (!active) return staticAsset('/' + filename);
+  const candle = isCandleFile.test(filename);
+  if (!active) return candle ? staticCandle(filename, revision) : staticAsset('/' + filename);
   const range = Object.hasOwn(active.files, filename) ? active.files[filename] : null;
   const options = filename === currentOptions;
   if (!range && options && !revision) return staticAsset('/' + filename);
+  if (!range && candle) return staticCandle(filename, revision);
   if (!range) return json({ error: 'No such data file in this snapshot' }, 404);
   const [offset, length] = range;
   const stored = await bucket.get(archiveKey(active.id), { range: { offset, length } });
@@ -121,6 +129,15 @@ async function dataFile(bucket, filename, revision) {
       'cache-control': revision ? 'private, max-age=86400, immutable' : 'no-store',
       'x-snapshot-id': active.id,
     },
+  });
+}
+
+function staticCandle(filename, revision) {
+  const path = '/' + filename + '.gz';
+  if (!Object.hasOwn(assets, path)) return json({ error: 'Candles unavailable for this session' }, 404);
+  const packed = staticAsset(path);
+  return new Response(packed.body.pipeThrough(new DecompressionStream('gzip')), {
+    headers: { 'content-type': jsonType, 'cache-control': revision ? 'private, max-age=86400, immutable' : 'no-store' },
   });
 }
 

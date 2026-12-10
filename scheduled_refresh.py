@@ -17,8 +17,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
 from collect_options import collect as collect_options, write_history
-from refresh import MARKETS
-from refresh import benchmark_history
+from refresh import CANDLE_SESSIONS, MARKETS, benchmark_history, candle_filename
 
 ORIGIN = "https://stock-coffee-rs-lab.seer51000.chatgpt.site"
 ROOT = Path(__file__).resolve().parent
@@ -88,6 +87,13 @@ def pack_snapshot(folder, expected=None):
             if parsed["asOf"] != dates[code] or set(parsed["series"]) != symbols:
                 raise ValueError(f"Invalid chart data group {name}")
             contents[name] = raw
+            name = f"history/{candle_filename(code, dates[code], group)}"
+            raw = (folder / name).read_bytes()
+            parsed = json.loads(raw)
+            if (parsed["asOf"] != dates[code] or parsed["dates"] != market["historyDates"][-CANDLE_SESSIONS:]
+                    or set(parsed["series"]) != symbols):
+                raise ValueError(f"Invalid candle data group {name}")
+            contents[name] = raw
         name = f"history/structure-{code}-{dates[code]}.json"
         raw = (folder / name).read_bytes()
         parsed = json.loads(raw)
@@ -124,6 +130,12 @@ def publish(folder, token, expected=None):
         structure = call_site(token, name)
         if snapshot["asOf"] != dates[code] or len(structure["rows"]) != 300 or structure["asOf"] != dates[code]:
             raise RuntimeError(f"{code}: user-facing data readback failed")
+    if not result.get("unchanged"):
+        for code, day in dates.items():
+            name = f"history/{candle_filename(code, day, 0)}"
+            served = call_site(token, f"/{name}?v={persisted['id']}")
+            if served != json.loads((folder / name).read_bytes()):
+                raise RuntimeError(f"{code}: candlestick readback failed")
     options = folder / OPTIONS_FILE
     if options.exists() and not result.get("unchanged"):
         if call_site(token, "/" + OPTIONS_FILE, raw=True) != options.read_bytes():
